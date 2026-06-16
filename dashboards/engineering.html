@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Engineering Dashboard — Token Capital</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0D1320; --ink-2:#0B111C; --surface:#161F33; --surface-2:#1B2740;
+    --border:#243149; --border-soft:#1E2A40;
+    --text:#EAEEF6; --muted:#7E8BA6; --faint:#56627C;
+    --human:#F0B23E; --token:#2FD3C0; --good:#2FD3C0; --warn:#F0B23E; --bad:#E8645A;
+    --r:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(47,211,192,.09), transparent 55%),
+      radial-gradient(1000px 500px at 5% 0%, rgba(240,178,62,.04), transparent 50%),
+      var(--ink);
+    color:var(--text);font-family:'Inter',system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.5;padding:32px 28px 64px}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-bottom:8px}
+  .eyebrow{font:600 12px/1 'JetBrains Mono',monospace;letter-spacing:.18em;color:var(--token);
+    text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:9px}
+  .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--token);box-shadow:0 0 0 4px rgba(47,211,192,.15)}
+  h1{font:600 33px/1.05 'Space Grotesk',sans-serif;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:14px;margin-top:8px;max-width:560px}
+  .controls{display:flex;gap:10px}
+  .select{position:relative}
+  select{appearance:none;background:var(--surface);color:var(--text);border:1px solid var(--border);
+    border-radius:10px;padding:10px 38px 10px 14px;font:600 13px/1 'Inter';cursor:pointer;outline:none}
+  select:focus-visible{border-color:var(--token);box-shadow:0 0 0 3px rgba(47,211,192,.2)}
+  .select::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;
+    border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);
+    transform:translateY(-65%) rotate(45deg);pointer-events:none}
+  .capitals{display:flex;margin:26px 0 22px;border:1px solid var(--border-soft);border-radius:var(--r);overflow:hidden;background:var(--ink-2)}
+  .cap{flex:1;padding:14px 18px;display:flex;align-items:center;gap:12px;border-right:1px solid var(--border-soft)}
+  .cap:last-child{border-right:none}
+  .cap .ic{width:30px;height:30px;border-radius:8px;flex:none;display:grid;place-items:center;font:700 13px/1 'JetBrains Mono',monospace}
+  .cap.human .ic{background:rgba(240,178,62,.14);color:var(--human)}
+  .cap.token .ic{background:rgba(47,211,192,.14);color:var(--token)}
+  .cap.loop .ic{background:linear-gradient(135deg,rgba(240,178,62,.18),rgba(47,211,192,.18));color:#fff}
+  .cap .lbl{font:600 11px/1.3 'JetBrains Mono',monospace;letter-spacing:.08em;color:var(--faint);text-transform:uppercase}
+  .cap .val{font:600 13px/1.3 'Inter';color:var(--text)}
+  .cap.token{position:relative}
+  .cap.token::before{content:"YOU ARE HERE";position:absolute;top:8px;right:14px;font:700 8px/1 'JetBrains Mono',monospace;letter-spacing:.14em;color:var(--token);opacity:.8}
+  .grid{display:grid;gap:16px}
+  .row-4{grid-template-columns:repeat(4,1fr);margin-bottom:16px}
+  .row-2{grid-template-columns:1.4fr 1fr;margin-bottom:16px}
+  @media(max-width:860px){.row-4,.row-2{grid-template-columns:1fr 1fr}}
+  @media(max-width:560px){.row-4,.row-2{grid-template-columns:1fr}}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px 22px;position:relative}
+  .card h3{font:600 11px/1 'JetBrains Mono',monospace;letter-spacing:.12em;color:var(--muted);
+    text-transform:uppercase;display:flex;align-items:center;gap:8px;margin-bottom:16px}
+  .card h3 .tag{margin-left:auto;font-size:9px;padding:3px 7px;border-radius:5px;letter-spacing:.06em;
+    background:rgba(47,211,192,.13);color:var(--token)}
+  .bignum{font:600 42px/1 'Space Grotesk',sans-serif;letter-spacing:-.02em}
+  .bignum small{font:500 17px/1 Inter;color:var(--muted)}
+  .num-sub{color:var(--muted);font-size:13px;margin-top:6px}
+  .delta{font:600 12px/1 'JetBrains Mono',monospace;padding:3px 8px;border-radius:6px;display:inline-flex;gap:5px;margin-top:12px}
+  .delta.up{background:rgba(47,211,192,.13);color:var(--good)}
+  .delta.warn{background:rgba(240,178,62,.13);color:var(--warn)}
+  /* per-agent table */
+  .agent-row{display:grid;grid-template-columns:1.1fr .8fr .9fr .9fr 1fr;gap:8px;align-items:center;
+    padding:11px 0;border-bottom:1px solid var(--border-soft);font-size:13px}
+  .agent-row:last-child{border-bottom:none}
+  .agent-row.head{font:600 10px/1 'JetBrains Mono',monospace;letter-spacing:.1em;color:var(--faint);
+    text-transform:uppercase;border-bottom:1px solid var(--border)}
+  .an{font:600 13px/1 'Space Grotesk';display:flex;align-items:center;gap:8px}
+  .an .tier{font:600 8px/1 'JetBrains Mono';padding:2px 5px;border-radius:4px}
+  .tier.strong{background:rgba(240,178,62,.14);color:var(--human)}
+  .tier.mid{background:rgba(47,211,192,.14);color:var(--token)}
+  .tier.cheap{background:var(--border);color:var(--muted)}
+  .mono{font:500 13px/1 'JetBrains Mono',monospace}
+  .mini-bar{height:6px;border-radius:3px;background:var(--border-soft);overflow:hidden;margin-top:5px}
+  .mini-bar i{display:block;height:100%;border-radius:3px}
+  .fp{font:600 12px/1 'JetBrains Mono'}
+  /* token burn bars */
+  .burn{display:flex;align-items:flex-end;gap:10px;height:150px;margin-top:8px;padding:0 4px}
+  .burn .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;height:100%;justify-content:flex-end}
+  .burn .stk{width:100%;border-radius:5px 5px 0 0;background:linear-gradient(180deg,var(--token),var(--token-dim,#1d6b63));min-height:3px}
+  .burn .cl{font:600 10px/1 'JetBrains Mono';color:var(--faint)}
+  .legend{display:flex;gap:16px;margin-top:14px;font-size:11px;color:var(--muted);flex-wrap:wrap}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+  footer{margin-top:26px;padding:18px 22px;border:1px dashed var(--border);border-radius:var(--r);display:flex;gap:14px;align-items:flex-start}
+  footer .fic{font-size:18px}
+  footer p{font-size:13px;color:var(--muted);line-height:1.55}
+  footer b{color:var(--text);font-weight:600}
+  .src{margin-top:18px;font:500 11px/1.4 'JetBrains Mono',monospace;color:var(--faint)}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  .fade{opacity:0;transform:translateY(10px);animation:fi .6s ease forwards}
+  @keyframes fi{to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow"><span class="dot"></span>Token Capital · Observability</div>
+      <h1>Engineering Dashboard</h1>
+      <p class="sub">AI execution quality. When token capital is working, first-pass rate climbs and cost per story falls — the signal the loop is getting stronger.</p>
+    </div>
+    <div class="controls">
+      <div class="select"><select aria-label="Initiative">
+        <option>REQ-XXX · Sample Initiative</option><option>REQ-YYY</option><option>REQ-ZZZ</option>
+      </select></div>
+    </div>
+  </header>
+
+  <div class="capitals">
+    <div class="cap human"><div class="ic">H</div><div><div class="lbl">Human Capital</div><div class="val">CONTEXT.md + Prompt Files</div></div></div>
+    <div class="cap token"><div class="ic">T</div><div><div class="lbl">Token Capital</div><div class="val">Supervisor + Agents</div></div></div>
+    <div class="cap loop"><div class="ic">∞</div><div><div class="lbl">Compounding Loop</div><div class="val">HIL Gates + State File</div></div></div>
+  </div>
+
+  <div class="grid row-4">
+    <div class="card fade" style="animation-delay:.05s"><h3>Cost / Story</h3>
+      <div class="bignum">$2.18</div><div class="num-sub">avg, last 6 stories</div>
+      <div class="delta up">▼ 38% from $3.50</div></div>
+    <div class="card fade" style="animation-delay:.11s"><h3>First-Pass Rate</h3>
+      <div class="bignum">78<small>%</small></div><div class="num-sub">stages clearing gate, no revise</div>
+      <div class="delta up">▲ from 61%</div></div>
+    <div class="card fade" style="animation-delay:.17s"><h3>HIL Revise Count</h3>
+      <div class="bignum">9</div><div class="num-sub">across 11 stories</div>
+      <div class="delta up">▼ 0.8 / story</div></div>
+    <div class="card fade" style="animation-delay:.23s"><h3>Quality Gate Pass</h3>
+      <div class="bignum">94<small>%</small></div><div class="num-sub">real test + lint gate</div>
+      <div class="delta warn">6% self-healed</div></div>
+  </div>
+
+  <div class="grid row-2">
+    <div class="card fade" style="animation-delay:.29s">
+      <h3>Token Burn per Agent <span class="tag">per story avg</span></h3>
+      <div class="burn" id="burn"></div>
+      <div class="legend">
+        <span><i style="background:var(--token)"></i>tokens consumed (avg/story)</span>
+        <span><i style="background:var(--border)"></i>budget ceiling</span>
+      </div>
+    </div>
+    <div class="card fade" style="animation-delay:.35s">
+      <h3>Model Fallback Frequency</h3>
+      <div class="bignum" style="font-size:38px">3.2<small>%</small></div>
+      <div class="num-sub">of agent runs hit fallback</div>
+      <div style="margin-top:18px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px"><span class="mono" style="color:var(--muted)">codegen → fallback</span><span class="mono">5.1%</span></div>
+        <div class="mini-bar"><i style="width:51%;background:var(--warn)"></i></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin:12px 0 6px"><span class="mono" style="color:var(--muted)">testgen → fallback</span><span class="mono">2.4%</span></div>
+        <div class="mini-bar"><i style="width:24%;background:var(--token)"></i></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin:12px 0 6px"><span class="mono" style="color:var(--muted)">planning → fallback</span><span class="mono">0.0%</span></div>
+        <div class="mini-bar"><i style="width:2%;background:var(--token)"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card fade" style="animation-delay:.41s;margin-bottom:16px">
+    <h3>Per-Agent Execution Quality</h3>
+    <div id="agents"></div>
+  </div>
+
+  <footer class="fade" style="animation-delay:.47s">
+    <span class="fic">⚙️</span>
+    <p>Every row reads from <b>telemetry.schema.json</b> — one event per agent run. <b>First-pass rate climbing while cost per story falls</b> is the token-capital signal that the loop is compounding. A stronger model that finishes in one pass can beat a cheaper one that triggers self-heal.</p>
+  </footer>
+  <div class="src">Representative data · reads <b>telemetry/events.ndjson</b> when the telemetry layer is live · tiers from <b>config/loop.config.json</b> · Loop Engineering v2.1</div>
+</div>
+
+<script>
+const AGENTS = [
+  {n:'planning', tier:'strong', tokens:31200, ceil:40000, fp:88, cost:0.42, lat:'34s'},
+  {n:'codegen',  tier:'mid',    tokens:68400, ceil:80000, fp:71, cost:0.91, lat:'1m18s'},
+  {n:'testgen',  tier:'mid',    tokens:49100, ceil:60000, fp:76, cost:0.58, lat:'56s'},
+  {n:'rfc',      tier:'cheap',  tokens:18900, ceil:30000, fp:93, cost:0.11, lat:'19s'}
+];
+function fpColor(v){return v>=85?'var(--good)':v>=70?'var(--token)':'var(--warn)'}
+// token burn bars
+document.getElementById('burn').innerHTML = AGENTS.map(a=>{
+  const h=Math.round(a.tokens/80000*100);
+  return `<div class="col"><div class="stk" style="height:${h}%" title="${a.tokens.toLocaleString()} / ${a.ceil.toLocaleString()}"></div><div class="cl">${a.n}</div></div>`;
+}).join('');
+// per-agent table
+document.getElementById('agents').innerHTML =
+  `<div class="agent-row head"><span>Agent</span><span>Tokens/story</span><span>Cost/story</span><span>Latency</span><span>First-pass</span></div>`+
+  AGENTS.map(a=>`<div class="agent-row">
+    <span class="an">${a.n}<span class="tier ${a.tier}">${a.tier}</span></span>
+    <span class="mono">${a.tokens.toLocaleString()}</span>
+    <span class="mono">$${a.cost.toFixed(2)}</span>
+    <span class="mono" style="color:var(--muted)">${a.lat}</span>
+    <span><span class="fp" style="color:${fpColor(a.fp)}">${a.fp}%</span><div class="mini-bar"><i style="width:${a.fp}%;background:${fpColor(a.fp)}"></i></div></span>
+  </div>`).join('');
+</script>
+</body>
+</html>

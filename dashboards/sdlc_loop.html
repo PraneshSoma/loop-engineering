@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Full SDLC Agentic Loop</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0d1117; color: #e6edf3; min-height: 100vh; padding: 20px; overflow-x: hidden; }
+h1 { font-size: 24px; font-weight: 800; text-align: center; margin-bottom: 4px; }
+h1 .hl { color: #58a6ff; } h1 .hl2 { color: #3fb950; }
+.subtitle { text-align: center; font-size: 11px; color: #8b949e; margin-bottom: 16px; }
+.controls { display: flex; justify-content: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+.btn { font-size: 11px; font-weight: 600; padding: 6px 14px; border-radius: 7px; border: 1.5px solid; cursor: pointer; font-family: inherit; transition: all 0.2s; }
+.btn-run { background: #1a6b4a; border-color: #3fb950; color: #aff3c4; }
+.btn-run:hover { background: #238636; }
+.btn-pause { background: #3a2f00; border-color: #d29922; color: #f0c060; }
+.btn-reset { background: #21262d; border-color: #484f58; color: #8b949e; }
+.btn-hil { background: #1a1f6b; border-color: #58a6ff; color: #a0c4ff; }
+.speed-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8b949e; }
+.speed-row input { accent-color: #58a6ff; width: 80px; }
+.status-bar { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 8px 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.status-phase { font-size: 13px; font-weight: 700; }
+.status-detail { font-size: 11px; color: #8b949e; }
+.progress-wrap { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 160px; }
+.pb-bg { flex: 1; height: 5px; background: #21262d; border-radius: 3px; overflow: hidden; }
+.pb-fill { height: 100%; border-radius: 3px; transition: width 0.5s ease; background: linear-gradient(90deg,#d29922,#58a6ff,#3fb950,#c084fc); }
+.pb-lbl { font-size: 10px; color: #8b949e; white-space: nowrap; }
+.pipeline-wrap { background: #161b22; border: 1.5px solid #30363d; border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+.phase-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; padding: 2px 9px; border-radius: 4px; display: inline-block; margin-bottom: 8px; }
+.ph-disc { background: #1a0e00; color: #d29922; border: 1px solid #d29922; }
+.ph-design { background: #0c1929; color: #79c0ff; border: 1px solid #4a8fcc; }
+.ph-build { background: #0c1f11; color: #3fb950; border: 1px solid #1a6b4a; }
+.ph-validate { background: #120d1a; color: #c084fc; border: 1px solid #6a3fa8; }
+.agent-row { display: flex; align-items: center; gap: 0; margin-bottom: 10px; }
+.agent-node { background: #0d1117; border: 1.5px solid #30363d; border-radius: 10px; padding: 9px 7px; text-align: center; cursor: pointer; transition: all 0.25s; position: relative; flex: 1; }
+.agent-node:hover { border-color: #58a6ff; transform: translateY(-1px); }
+.agent-node.running { border-color: #3fb950; background: #0c1f11; box-shadow: 0 0 18px rgba(63,185,80,0.35); animation: pulse 1.2s ease-in-out infinite; }
+.agent-node.done { border-color: #3fb950; background: #0c1f11; opacity: 0.75; }
+.agent-node.hil-wait { border-color: #d29922; box-shadow: 0 0 14px rgba(210,153,34,0.3); }
+.sup-node { background: #100c1a; border-color: #c084fc; flex: 0; min-width: 72px; }
+.sup-node.running { border-color: #c084fc; background: #180f28; box-shadow: 0 0 18px rgba(192,132,252,0.4); animation: pulse-p 1.2s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{box-shadow:0 0 10px rgba(63,185,80,0.25)} 50%{box-shadow:0 0 24px rgba(63,185,80,0.6)} }
+@keyframes pulse-p { 0%,100%{box-shadow:0 0 10px rgba(192,132,252,0.25)} 50%{box-shadow:0 0 24px rgba(192,132,252,0.6)} }
+.agent-node .ico { font-size: 17px; margin-bottom: 3px; }
+.agent-node .name { font-size: 10px; font-weight: 700; color: #e6edf3; margin-bottom: 2px; line-height: 1.3; }
+.agent-node .desc { font-size: 8.5px; color: #8b949e; line-height: 1.4; }
+.sdot { width: 6px; height: 6px; border-radius: 50%; background: #30363d; margin: 4px auto 0; transition: background 0.3s; }
+.running .sdot { background: #3fb950; animation: blink 0.8s infinite; }
+.done .sdot { background: #3fb950; }
+.hil-wait .sdot { background: #d29922; animation: blink 0.8s infinite; }
+.sup-node .sdot { background: #6a3fa8; }
+.sup-node.running .sdot { background: #c084fc; animation: blink 0.8s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.pa { display: flex; flex-direction: column; align-items: center; width: 26px; flex-shrink: 0; }
+.al { width: 100%; height: 2px; background: #30363d; position: relative; transition: background 0.4s; }
+.al.lit { background: #3fb950; }
+.al::after { content:'▶'; position:absolute; right:-6px; top:-7px; font-size:8px; color:#30363d; transition: color 0.4s; }
+.al.lit::after { color: #3fb950; }
+.plbl { font-size: 7.5px; color: #484f58; text-align: center; line-height: 1.3; margin-top: 2px; }
+.pdiv { display: flex; justify-content: center; margin: 3px 0 7px; }
+.pdiv-line { width: 2px; height: 20px; background: #30363d; position: relative; transition: background 0.4s; }
+.pdiv-line.lit { background: #3fb950; }
+.pdiv-dot { width: 8px; height: 8px; border-radius: 50%; border: 2px solid #30363d; background: #0d1117; position: absolute; bottom: -4px; left: -3px; transition: all 0.4s; }
+.pdiv-dot.lit { border-color: #3fb950; background: #3fb950; box-shadow: 0 0 6px #3fb950; }
+.hil-static { flex: 0; min-width: 65px; opacity: 1; }
+.sup-lane { display: flex; align-items: center; justify-content: space-between; background: #100c1a; border: 1.5px dashed #6a3fa8; border-radius: 8px; padding: 7px 10px; margin-top: 8px; gap: 6px; flex-wrap: wrap; }
+.sup-lane-lbl { font-size: 9.5px; font-weight: 700; color: #c084fc; white-space: nowrap; }
+.sup-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.sup-act { font-size: 8.5px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: #1a0f2e; border: 1px solid #6a3fa8; color: #c084fc; }
+.hil-bar { background: #1a1400; border: 1.5px solid #d29922; border-radius: 8px; padding: 9px 12px; margin-top: 8px; display: none; }
+.hil-bar.show { display: block; }
+.hil-title { font-size: 10px; font-weight: 700; color: #d29922; margin-bottom: 7px; }
+.hil-cmds { display: flex; gap: 5px; flex-wrap: wrap; }
+.hcmd { font-size: 9.5px; font-family: monospace; background: #0d1117; color: #3fb950; border: 1px solid #3fb950; padding: 2px 8px; border-radius: 4px; cursor: pointer; font-weight: 700; }
+.hcmd.warn { color: #d29922; border-color: #d29922; }
+.hcmd.danger { color: #f85149; border-color: #f85149; }
+.bottom-grid { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 8px; margin-bottom: 8px; }
+.bc { background: #161b22; border: 1.5px solid #30363d; border-radius: 10px; padding: 10px 12px; }
+.bc.mem { border-color: #4a4f8a; } .bc.safe { border-color: #6a3fa8; } .bc.tools { border-color: #1a6b4a; }
+.bc-t { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 7px; }
+.bc.mem .bc-t { color: #79c0ff; } .bc.safe .bc-t { color: #c084fc; } .bc.tools .bc-t { color: #3fb950; }
+.mb { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 6px 8px; margin-bottom: 4px; }
+.mb .mt { font-size: 9.5px; font-weight: 700; color: #79c0ff; margin-bottom: 2px; }
+.mb .md { font-size: 8.5px; color: #8b949e; line-height: 1.4; }
+.fb { height: 3px; background: #21262d; border-radius: 2px; margin-top: 4px; overflow: hidden; }
+.fbi { height: 100%; border-radius: 2px; transition: width 0.6s ease; }
+.ss { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 5px 8px; margin-bottom: 4px; }
+.ss .st { font-size: 9.5px; font-weight: 700; color: #c084fc; margin-bottom: 1px; }
+.ss .sd { font-size: 8.5px; color: #8b949e; }
+.ss.as { border-color: #c084fc; background: #120d1a; }
+.sa { text-align: center; font-size: 10px; color: #4a3570; margin: 1px 0; }
+.tb { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 5px 8px; margin-bottom: 4px; }
+.tb .tt { font-size: 9.5px; font-weight: 700; color: #3fb950; margin-bottom: 1px; }
+.tb .td { font-size: 8.5px; color: #8b949e; line-height: 1.4; }
+.tb.iu { border-color: #3fb950; background: #0c1f11; }
+.tb .act { font-size: 8.5px; color: #3fb950; font-style: italic; display: none; }
+.tb.iu .act { display: block; }
+.log-panel { background: #0d1117; border: 1px solid #21262d; border-radius: 7px; padding: 7px 10px; height: 80px; overflow-y: auto; font-family: monospace; font-size: 10px; margin-bottom: 8px; }
+.le { color: #8b949e; line-height: 1.6; }
+.le.info { color: #58a6ff; } .le.success { color: #3fb950; } .le.warn { color: #d29922; } .le.error { color: #f85149; } .le.phase { color: #c084fc; font-weight: bold; }
+.footer { display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #484f58; flex-wrap: wrap; gap: 6px; }
+.lb { padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+.l1 { background: #1a0e00; color: #d29922; border: 1px solid #d29922; }
+.l2 { background: #0c1f11; color: #3fb950; border: 1px solid #3fb950; }
+.overlay { position: fixed; inset:0; background:rgba(0,0,0,0.6); z-index:999; display:none; }
+.overlay.show { display:block; }
+.dpop { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:#161b22; border:1.5px solid #58a6ff; border-radius:12px; padding:16px 20px; min-width:300px; max-width:440px; z-index:1000; display:none; box-shadow:0 0 30px rgba(88,166,255,0.2); }
+.dpop.show { display:block; }
+.ptitle { font-size: 13px; font-weight: 700; color: #58a6ff; margin-bottom: 9px; }
+.pr { display:flex; gap:7px; margin-bottom:5px; align-items:flex-start; font-size:10.5px; }
+.pl { font-size:8.5px; font-weight:700; text-transform:uppercase; color:#8b949e; min-width:52px; padding-top:2px; }
+.pill { display:inline-block; font-size:8.5px; font-weight:600; padding:1px 5px; border-radius:3px; margin:1px 2px 1px 0; }
+.pin { background:#0c1929; color:#79c0ff; border:1px solid #4a8fcc; }
+.pout { background:#1a0e00; color:#f0c060; border:1px solid #9a6a00; }
+.prule { background:#0c1f11; color:#3fb950; border:1px solid #1a6b4a; }
+.pclose { position:absolute; top:8px; right:10px; cursor:pointer; color:#8b949e; font-size:15px; }
+.pclose:hover { color:#e6edf3; }
+</style>
+</head>
+<body>
+<h1>Full SDLC <span class="hl">Loop Engineering</span> — <span class="hl2">Agentic Pipeline</span></h1>
+<p class="subtitle">Discovery → Design → Build → Validate · Supervisor orchestrates every phase · Click any agent to explore</p>
+
+<div class="controls">
+  <button class="btn btn-run" onclick="startLoop()">▶ Run Full SDLC</button>
+  <button class="btn btn-pause" onclick="pauseLoop()">⏸ Pause</button>
+  <button class="btn btn-reset" onclick="resetLoop()">↺ Reset</button>
+  <button class="btn btn-hil" onclick="triggerHIL()">✋ HIL Gate</button>
+  <div class="speed-row">Speed <input type="range" id="speed" min="1" max="5" value="3" oninput="setSpeed(this.value)"> <span id="sl">3x</span></div>
+</div>
+
+<div class="status-bar">
+  <div>
+    <div class="status-phase" id="sp" style="color:#8b949e">Waiting to start...</div>
+    <div class="status-detail" id="sd">Press Run to begin the full SDLC loop</div>
+  </div>
+  <div class="progress-wrap">
+    <div class="pb-bg"><div class="pb-fill" id="pf" style="width:0%"></div></div>
+    <div class="pb-lbl" id="pl">Phase 0 / 4</div>
+  </div>
+</div>
+
+<div class="pipeline-wrap">
+
+  <span class="phase-label ph-disc">📡 Phase 1 — Discovery</span>
+  <div class="agent-row">
+    <div class="agent-node sup-node" id="sup-0" onclick="sd('sup')"><div class="ico">🧠</div><div class="name">Supervisor</div><div class="desc">Orchestrates<br>all phases</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-s0"></div></div>
+    <div class="agent-node" id="n-disc" onclick="sd('discovery')"><div class="ico">🔍</div><div class="name">Discovery Agent</div><div class="desc">Stakeholder mapping<br>Consumer inventory<br>Pain point extraction</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-d1"></div><div class="plbl">discovery<br>brief</div></div>
+    <div class="agent-node" id="n-req" onclick="sd('requirements')"><div class="ico">📋</div><div class="name">Requirements Agent</div><div class="desc">Functional + NFRs<br>Constraints · OIs · Scope</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-d2"></div><div class="plbl">req<br>doc</div></div>
+    <div class="agent-node hil-static done" style="flex:0;min-width:62px;border-color:#d29922;background:#1a1400"><div class="ico">✋</div><div class="name" style="color:#d29922">HIL Gate</div><div class="desc" style="color:#d29922">Validate scope</div><div class="sdot" style="background:#d29922"></div></div>
+  </div>
+
+  <div class="pdiv"><div class="pdiv-line" id="pd1"><div class="pdiv-dot" id="pdd1"></div></div></div>
+
+  <span class="phase-label ph-design">🏗️ Phase 2 — Design</span>
+  <div class="agent-row">
+    <div class="agent-node sup-node" id="sup-1" onclick="sd('sup')"><div class="ico">🧠</div><div class="name">Supervisor</div><div class="desc">Gates design<br>quality</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-s1"></div></div>
+    <div class="agent-node" id="n-adr" onclick="sd('adr')"><div class="ico">📐</div><div class="name">ADR Agent</div><div class="desc">Architecture decisions<br>Trade-off analysis<br>Rationale + consequences</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-des1"></div><div class="plbl">ADR<br>docs</div></div>
+    <div class="agent-node" id="n-lld" onclick="sd('lld')"><div class="ico">🗺️</div><div class="name">LLD Agent</div><div class="desc">Schema design<br>API contracts<br>Sequence diagrams</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-des2"></div><div class="plbl">LLD<br>v1</div></div>
+    <div class="agent-node" id="n-story" onclick="sd('story')"><div class="ico">📝</div><div class="name">Story Gen Agent</div><div class="desc">User stories + AC<br>Estimates · Deps</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-des3"></div><div class="plbl">story<br>queue</div></div>
+    <div class="agent-node hil-static done" style="flex:0;min-width:62px;border-color:#79c0ff;background:#0c1929"><div class="ico">✋</div><div class="name" style="color:#79c0ff">HIL Gate</div><div class="desc" style="color:#79c0ff">Approve design</div><div class="sdot" style="background:#79c0ff"></div></div>
+  </div>
+
+  <div class="pdiv"><div class="pdiv-line" id="pd2"><div class="pdiv-dot" id="pdd2"></div></div></div>
+
+  <span class="phase-label ph-build">⚙️ Phase 3 — Build</span>
+  <div class="agent-row">
+    <div class="agent-node sup-node" id="sup-2" onclick="sd('sup')"><div class="ico">🧠</div><div class="name">Supervisor</div><div class="desc">Loops all<br>stories</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-s2"></div></div>
+    <div class="agent-node" id="n-plan" onclick="sd('planning')"><div class="ico">🗂️</div><div class="name">Planning Agent</div><div class="desc">Story AC → planning_<br>context.json</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-b1"></div><div class="plbl">context<br>.json</div></div>
+    <div class="agent-node" id="n-code" onclick="sd('codegen')"><div class="ico">⚙️</div><div class="name">Code Gen Agent</div><div class="desc">DDL · Entities<br>Repos · Services</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-b2"></div><div class="plbl">src/<br>files</div></div>
+    <div class="agent-node" id="n-test" onclick="sd('testgen')"><div class="ico">🧪</div><div class="name">Test Gen Agent</div><div class="desc">Unit tests · AC<br>coverage target</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-b3"></div><div class="plbl">test/<br>files</div></div>
+    <div class="agent-node" id="n-rfc" onclick="sd('rfc')"><div class="ico">📤</div><div class="name">RFC / PR Agent</div><div class="desc">PR body<br>N/total progress</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-b4"></div><div class="plbl">PR<br>raised</div></div>
+    <div class="agent-node hil-static done" style="flex:0;min-width:62px;border-color:#3fb950;background:#0c1f11"><div class="ico">✋</div><div class="name" style="color:#3fb950">HIL Gate</div><div class="desc" style="color:#3fb950">Per stage<br>review</div><div class="sdot" style="background:#3fb950"></div></div>
+  </div>
+
+  <div class="pdiv"><div class="pdiv-line" id="pd3"><div class="pdiv-dot" id="pdd3"></div></div></div>
+
+  <span class="phase-label ph-validate">🛡️ Phase 4 — Validate &amp; Release</span>
+  <div class="agent-row">
+    <div class="agent-node sup-node" id="sup-3" onclick="sd('sup')"><div class="ico">🧠</div><div class="name">Supervisor</div><div class="desc">Release<br>gate</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-s3"></div></div>
+    <div class="agent-node" id="n-shadow" onclick="sd('shadow')"><div class="ico">🔄</div><div class="name">Shadow Agent</div><div class="desc">Traffic ramp<br>5%→100% diffing</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-v1"></div><div class="plbl">diff<br>report</div></div>
+    <div class="agent-node" id="n-review" onclick="sd('review')"><div class="ico">🔍</div><div class="name">Review Agent</div><div class="desc">Security · Perf<br>Coverage audit</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-v2"></div><div class="plbl">review<br>report</div></div>
+    <div class="agent-node" id="n-release" onclick="sd('release')"><div class="ico">🚀</div><div class="name">Release Agent</div><div class="desc">Proxy flip · Runbook<br>Retirement milestone</div><div class="sdot"></div></div>
+    <div class="pa"><div class="al" id="l-v3"></div><div class="plbl">deployed<br>✅</div></div>
+    <div class="agent-node hil-static done" style="flex:0;min-width:62px;border-color:#c084fc;background:#120d1a"><div class="ico">✋</div><div class="name" style="color:#c084fc">HIL Gate</div><div class="desc" style="color:#c084fc">Sign-off<br>required</div><div class="sdot" style="background:#c084fc"></div></div>
+  </div>
+
+  <div class="sup-lane">
+    <span class="sup-lane-lbl">🧠 Supervisor — orchestrates all phases</span>
+    <div class="sup-actions">
+      <span class="sup-act">Builds story queue</span><span class="sup-act">Pre-flight OI check</span><span class="sup-act">HIL gate enforcement</span><span class="sup-act">pipeline_state.json</span><span class="sup-act">Context carry-forward</span><span class="sup-act">Retry logic (max 3)</span><span class="sup-act">Phase transitions</span><span class="sup-act">/run-pipeline resume</span>
+    </div>
+  </div>
+
+  <div class="hil-bar" id="hil-bar">
+    <div class="hil-title">✋ HIL Gate — <span id="ha">Agent</span> — Phase <span id="hp">1</span></div>
+    <div class="hil-cmds">
+      <span class="hcmd" onclick="hilAction('APPROVE')">APPROVE</span>
+      <span class="hcmd warn" onclick="hilAction('REVISE')">REVISE &lt;feedback&gt;</span>
+      <span class="hcmd warn" onclick="hilAction('SKIP')">SKIP</span>
+      <span class="hcmd warn" onclick="hilAction('PAUSE')">PAUSE</span>
+      <span class="hcmd danger" onclick="hilAction('HALT')">HALT</span>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-grid">
+  <div class="bc mem">
+    <div class="bc-t">🧠 Memory</div>
+    <div class="mb"><div class="mt">Working Memory</div><div class="md">Active phase context — agent inputs, story AC, design decisions</div><div class="fb"><div class="fbi" id="wm" style="width:0%;background:#79c0ff"></div></div></div>
+    <div class="mb"><div class="mt">Long-Term Memory</div><div class="md">pipeline_state.json — SDLC progress, story queue, completed entities</div><div class="fb"><div class="fbi" id="ltm" style="width:0%;background:#79c0ff"></div></div></div>
+    <div class="mb"><div class="mt">Grounding Context</div><div class="md">CLAUDE.md — codebase map, coding rules, NFRs</div><div class="fb"><div class="fbi" id="ctx" style="width:15%;background:#79c0ff"></div></div></div>
+    <div class="mb"><div class="mt">Design Artifacts</div><div class="md">ADRs · LLD · Story queue — passed Design → Build</div><div class="fb"><div class="fbi" id="art" style="width:0%;background:#3fb950"></div></div></div>
+  </div>
+  <div class="bc safe">
+    <div class="bc-t">🛡️ Safety Layers</div>
+    <div class="ss" id="s0"><div class="st">Pre-flight check</div><div class="sd">OI blockers · dependency order · phase gate criteria</div></div>
+    <div class="sa">↓</div>
+    <div class="ss" id="s1"><div class="st">Quality gates</div><div class="sd">ADR completeness · LLD schema · project rules · coverage target</div></div>
+    <div class="sa">↓</div>
+    <div class="ss" id="s2"><div class="st">HIL gate</div><div class="sd">Human APPROVE before phase or stage advances</div></div>
+    <div class="sa">↓</div>
+    <div class="ss" id="s3"><div class="st">Retry / Replan</div><div class="sd">REVISE → re-run · Max 3 retries → escalate</div></div>
+    <div class="sa">↓</div>
+    <div class="ss" id="s4"><div class="st">Release gate</div><div class="sd">48h zero-divergence · coverage · sign-off required</div></div>
+  </div>
+  <div class="bc tools">
+    <div class="bc-t">🔧 Tool Execution</div>
+    <div class="tb" id="t0"><div class="tt">Discovery tools</div><div class="td">Stakeholder docs · consumer API inventory · scope extractor</div><div class="act">Mapping consumers...</div></div>
+    <div class="tb" id="t1"><div class="tt">Design tools</div><div class="td">ADR templates · schema designer · Confluence publisher · story estimator</div><div class="act">Generating LLD...</div></div>
+    <div class="tb" id="t2"><div class="tt">Build tools</div><div class="td">schema gen · code gen · the test command · lint · pr create</div><div class="act">Writing src/ files...</div></div>
+    <div class="tb" id="t3"><div class="tt">Validate tools</div><div class="td">Shadow comparator · diff reporter · security scanner · traffic ramp</div><div class="act">Running shadow comparator...</div></div>
+  </div>
+</div>
+
+<div class="log-panel" id="log"></div>
+
+<div class="footer">
+  <span>Generic SDLC Agentic Loop · Supervisor-orchestrated · Applicable to any feature initiative</span>
+  <div style="display:flex;gap:6px"><span class="lb l1">🚗 Level 1: Copilot assisted</span><span class="lb l2">🚀 Level 2: Claude Code autonomous</span></div>
+</div>
+
+<div class="overlay" id="ov" onclick="closeD()"></div>
+<div class="dpop" id="dpop">
+  <span class="pclose" onclick="closeD()">✕</span>
+  <div class="ptitle" id="pt"></div>
+  <div id="pb"></div>
+</div>
+
+<script>
+const DET = {
+  sup:{title:"🧠 Supervisor Agent — The Loop Engine",body:`<div class="pr"><span class="pl">Job</span><span>Orchestrates all 4 phases and every agent within them. The autonomous loop engine across the full SDLC.</span></div><div class="pr"><span class="pl">Manages</span><span><span class="pill prule">Phase transitions</span><span class="pill prule">Story queue</span><span class="pill prule">HIL gates</span><span class="pill prule">OI pre-flight</span><span class="pill prule">Retry logic</span></span></div><div class="pr"><span class="pl">State</span><span><span class="pill pin">pipeline_state.json</span> persists across sessions · resume with /run-pipeline resume</span></div><div class="pr"><span class="pl">Boris</span><span>"My job is to write loops." — Supervisor is the loop instrument.</span></div>`},
+  discovery:{title:"🔍 Discovery Agent",body:`<div class="pr"><span class="pl">Job</span><span>Maps the problem space — stakeholders, consumers, pain points, constraints.</span></div><div class="pr"><span class="pl">Takes in</span><span><span class="pill pin">Business ask</span><span class="pill pin">Stakeholder docs</span><span class="pill pin">Existing system inventory</span></span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">Discovery brief</span> — problem statement, consumer map, pain points, scope</span></div><div class="pr"><span class="pl">HIL gate</span><span>Human validates scope before Design phase begins</span></div>`},
+  requirements:{title:"📋 Requirements Agent",body:`<div class="pr"><span class="pl">Job</span><span>Converts discovery brief into structured functional and non-functional requirements.</span></div><div class="pr"><span class="pl">Takes in</span><span><span class="pill pin">Discovery brief</span><span class="pill pin">Stakeholder constraints</span></span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">Requirements doc</span> — F-01..N functional, NFR-01..N non-functional, OIs numbered</span></div><div class="pr"><span class="pl">Rules</span><span><span class="pill prule">Every OI numbered</span><span class="pill prule">Acceptance testable</span><span class="pill prule">Blockers flagged</span></span></div>`},
+  adr:{title:"📐 ADR Agent",body:`<div class="pr"><span class="pl">Job</span><span>Generates Architecture Decision Records — evaluates options, documents trade-offs and rationale.</span></div><div class="pr"><span class="pl">Takes in</span><span><span class="pill pin">Requirements doc</span><span class="pill pin">Existing architecture context</span></span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">ADR-001, ADR-002...</span> — decision, options, rationale, consequences, revision history</span></div><div class="pr"><span class="pl">HIL gate</span><span>Lead architect approves before LLD begins — ADRs immutable once approved</span></div>`},
+  lld:{title:"🗺️ LLD Agent",body:`<div class="pr"><span class="pl">Job</span><span>Produces Low-Level Design from approved ADRs — schema, API contracts, sync architecture, sequence diagrams.</span></div><div class="pr"><span class="pl">Takes in</span><span><span class="pill pin">Approved ADRs</span><span class="pill pin">Requirements doc</span><span class="pill pin">Existing entity inventory</span></span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">LLD v1</span> — table schemas, API surface, sync scenarios, data flow</span></div><div class="pr"><span class="pl">Rules</span><span><span class="pill prule">Schema versioned</span><span class="pill prule">All OIs tracked</span><span class="pill prule">Tech lead reviewed</span></span></div>`},
+  story:{title:"📝 Story Gen Agent",body:`<div class="pr"><span class="pl">Job</span><span>Converts approved LLD into a full story queue with AC, estimates, and dependency order.</span></div><div class="pr"><span class="pl">Takes in</span><span><span class="pill pin">Approved LLD</span><span class="pill pin">ADRs</span><span class="pill pin">Team velocity</span><span class="pill pin">NFRs</span></span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">Story queue</span> — story ID, title, AC, effort (days), week band, dependency order, blocked OIs</span></div><div class="pr"><span class="pl">Rules</span><span><span class="pill prule">Dependency order enforced</span><span class="pill prule">Blocked stories flagged</span><span class="pill prule">Deferred excluded</span></span></div>`},
+  planning:{title:"🗂️ Planning Agent — planning agent",body:`<div class="pr"><span class="pl">Job</span><span>Reads story AC and decomposes into planning_context.json that every downstream agent uses.</span></div><div class="pr"><span class="pl">Takes in</span><span><span class="pill pin">Story AC</span><span class="pill pin">CLAUDE.md</span><span class="pill pin">Completed entities</span></span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">planning_context.json</span> — table/contract specs, keys, columns, flags, downstream unblocked</span></div>`},
+  codegen:{title:"⚙️ Code Gen Agent — codegen agent",body:`<div class="pr"><span class="pl">Job</span><span>Generates all production implementation files grounded in existing codebase patterns.</span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">Schema/migration</span><span class="pill pout">Entity classes</span><span class="pill pout">Repositories</span><span class="pill pout">Integration events</span><span class="pill pout">Services</span></span></div><div class="pr"><span class="pl">Critical</span><span><span class="pill prule">Project critical rule (from CONTEXT.md)</span></span></div>`},
+  testgen:{title:"🧪 Test Gen Agent — testgen agent",body:`<div class="pr"><span class="pl">Job</span><span>Generates complete unit tests for every new file. Maps each AC bullet to a test assertion.</span></div><div class="pr"><span class="pl">Critical</span><span><span class="pill prule">the critical-invariant test</span> — catches the failure mode that is otherwise silent in your stack</span></div><div class="pr"><span class="pl">Gate</span><span>the project test command must pass · coverage target enforced before PR</span></div>`},
+  rfc:{title:"📤 RFC / PR Agent — rfc agent",body:`<div class="pr"><span class="pl">Job</span><span>Synthesises all prior outputs into a complete PR body with progress N/total.</span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">pr_summary.md</span> — summary, schema table, OI refs, downstream unblocked, N/total progress</span></div>`},
+  shadow:{title:"🔄 Shadow Comparator Agent",body:`<div class="pr"><span class="pl">Job</span><span>Runs traffic ramp 5%→25%→50%→100%, diffs responses between old and new system field-by-field.</span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">Diff report</span> — divergence rate, latency delta, field mismatches per endpoint</span></div><div class="pr"><span class="pl">Gate</span><span>48h zero-divergence at 100% traffic required before Release Agent</span></div>`},
+  review:{title:"🔍 Review Agent",body:`<div class="pr"><span class="pl">Job</span><span>Audits all PRs from Build phase — security, performance, coverage, coding standards.</span></div><div class="pr"><span class="pl">Checks</span><span><span class="pill prule">SAST tool</span><span class="pill prule">Quality gate</span><span class="pill prule">DAST tool</span><span class="pill prule">Coverage gate</span></span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">Review report</span> — pass/fail per gate, issues, remediation</span></div>`},
+  release:{title:"🚀 Release Agent",body:`<div class="pr"><span class="pl">Job</span><span>Executes cutover — proxy flip, runbook generation, system retirement, rollback plan.</span></div><div class="pr"><span class="pl">Gate</span><span>Requires shadow confirmed + all PRs reviewed + leadership sign-off</span></div><div class="pr"><span class="pl">Outputs</span><span><span class="pill pout">Cutover runbook</span><span class="pill pout">Rollback plan</span><span class="pill pout">Retirement milestone doc</span></span></div>`}
+};
+
+const PIPELINE = [
+  {ph:1,name:"Phase 1: Discovery",color:"#d29922",steps:[
+    {id:"sup-0",line:"l-s0",lbl:"Supervisor — Discovery pre-flight",tool:0,safe:0},
+    {id:"n-disc",line:"l-d1",lbl:"Discovery Agent — mapping stakeholders + consumers",tool:0,safe:0},
+    {id:"n-req",line:"l-d2",lbl:"Requirements Agent — extracting NFRs + OIs",tool:0,safe:1}
+  ]},
+  {ph:2,name:"Phase 2: Design",color:"#79c0ff",steps:[
+    {id:"sup-1",line:"l-s1",lbl:"Supervisor — entering Design phase",tool:1,safe:0},
+    {id:"n-adr",line:"l-des1",lbl:"ADR Agent — evaluating architecture options",tool:1,safe:1},
+    {id:"n-lld",line:"l-des2",lbl:"LLD Agent — designing schema + API contracts",tool:1,safe:1},
+    {id:"n-story",line:"l-des3",lbl:"Story Gen Agent — building story queue with AC + estimates",tool:1,safe:2}
+  ]},
+  {ph:3,name:"Phase 3: Build",color:"#3fb950",steps:[
+    {id:"sup-2",line:"l-s2",lbl:"Supervisor — starting Build loop",tool:2,safe:0},
+    {id:"n-plan",line:"l-b1",lbl:"Planning Agent — decomposing story AC",tool:2,safe:0},
+    {id:"n-code",line:"l-b2",lbl:"Code Gen Agent — generating schema + implementation",tool:2,safe:1},
+    {id:"n-test",line:"l-b3",lbl:"Test Gen Agent — writing unit tests",tool:2,safe:2},
+    {id:"n-rfc",line:"l-b4",lbl:"RFC/PR Agent — raising PR with N/total progress",tool:2,safe:2}
+  ]},
+  {ph:4,name:"Phase 4: Validate & Release",color:"#c084fc",steps:[
+    {id:"sup-3",line:"l-s3",lbl:"Supervisor — entering Validate phase",tool:3,safe:4},
+    {id:"n-shadow",line:"l-v1",lbl:"Shadow Agent — traffic ramp 5%→100%",tool:3,safe:4},
+    {id:"n-review",line:"l-v2",lbl:"Review Agent — security + coverage audit",tool:3,safe:1},
+    {id:"n-release",line:"l-v3",lbl:"Release Agent — proxy flip + retirement milestone",tool:3,safe:4}
+  ]}
+];
+
+let running=false,paused=false,hilPending=false,phI=0,stI=0,spd=3,tmr=null;
+function delay(){return 2000/spd;}
+function setSpeed(v){spd=parseInt(v);document.getElementById('sl').textContent=v+'x';}
+
+function addLog(msg,type='info'){
+  const p=document.getElementById('log');
+  const el=document.createElement('div'); el.className='le '+type;
+  const t=new Date().toLocaleTimeString('en-US',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  el.textContent=`[${t}] ${msg}`; p.appendChild(el); p.scrollTop=p.scrollHeight;
+}
+
+function resetAll(){
+  document.querySelectorAll('.agent-node').forEach(n=>n.classList.remove('running','done','hil-wait'));
+  document.querySelectorAll('.al').forEach(l=>l.classList.remove('lit'));
+  document.querySelectorAll('.pdiv-dot').forEach(d=>d.classList.remove('lit'));
+  for(let i=0;i<5;i++){
+    const s=document.getElementById('s'+i); if(s)s.classList.remove('as');
+    const t=document.getElementById('t'+i); if(t)t.classList.remove('iu');
+  }
+  document.getElementById('wm').style.width='0%';
+  document.getElementById('ltm').style.width='0%';
+  document.getElementById('art').style.width='0%';
+}
+
+function activate(ph,st){
+  resetAll();
+  // prior phases done
+  for(let p=0;p<ph;p++){
+    PIPELINE[p].steps.forEach(s=>{
+      const n=document.getElementById(s.id); if(n)n.classList.add('done');
+      const l=document.getElementById(s.line); if(l)l.classList.add('lit');
+    });
+    const d=document.getElementById('pdd'+(p+1)); if(d)d.classList.add('lit');
+  }
+  // prior steps done
+  for(let s=0;s<st;s++){
+    const ps=PIPELINE[ph].steps[s];
+    const n=document.getElementById(ps.id); if(n)n.classList.add('done');
+    const l=document.getElementById(ps.line); if(l)l.classList.add('lit');
+  }
+  const step=PIPELINE[ph].steps[st];
+  const cur=document.getElementById(step.id); if(cur)cur.classList.add('running');
+  const si=document.getElementById('s'+step.safe); if(si)si.classList.add('as');
+  const ti=document.getElementById('t'+step.tool); if(ti)ti.classList.add('iu');
+  document.getElementById('wm').style.width=Math.min(100,15+ph*18+st*7)+'%';
+  document.getElementById('ltm').style.width=Math.min(100,5+ph*22)+'%';
+  document.getElementById('art').style.width=ph>=2?Math.min(100,20+(ph-2)*40)+'%':'0%';
+  document.getElementById('ctx').style.width='80%';
+  document.getElementById('sp').textContent=PIPELINE[ph].name;
+  document.getElementById('sp').style.color=PIPELINE[ph].color;
+  document.getElementById('sd').textContent=step.lbl;
+  document.getElementById('pf').style.width=Math.round(((ph*5+st)/18)*100)+'%';
+  document.getElementById('pl').textContent='Phase '+(ph+1)+' / 4 · Step '+(st+1)+'/'+PIPELINE[ph].steps.length;
+}
+
+function tick(){
+  if(!running||paused||hilPending)return;
+  activate(phI,stI);
+  const ph=PIPELINE[phI],step=ph.steps[stI];
+  addLog(step.lbl,phI===0?'warn':phI===1?'info':phI===2?'success':'phase');
+  tmr=setTimeout(()=>{
+    stI++;
+    if(stI>=PIPELINE[phI].steps.length){stI=0;phI++;
+      if(phI>=PIPELINE.length){finish();return;}
+      addLog('━━ Entering '+PIPELINE[phI].name+' ━━','phase');
+    }
+    tick();
+  },delay());
+}
+
+function finish(){
+  running=false; resetAll();
+  document.querySelectorAll('.agent-node').forEach(n=>n.classList.add('done'));
+  document.querySelectorAll('.al').forEach(l=>l.classList.add('lit'));
+  document.querySelectorAll('.pdiv-dot').forEach(d=>d.classList.add('lit'));
+  document.getElementById('pf').style.width='100%';
+  document.getElementById('pl').textContent='Complete ✅';
+  document.getElementById('sp').textContent='🎉 SDLC Complete!';
+  document.getElementById('sp').style.color='#3fb950';
+  document.getElementById('sd').textContent='All 4 phases · 12 agents · Released to production';
+  document.getElementById('wm').style.width='100%';
+  document.getElementById('ltm').style.width='100%';
+  document.getElementById('art').style.width='100%';
+  addLog('[COMPLETE] 🎉 Full SDLC loop complete — Discovery → Design → Build → Validate → Released','success');
+}
+
+function startLoop(){
+  if(running&&!paused)return;
+  if(paused){paused=false;addLog('[RESUMED] Pipeline resumed','info');tick();return;}
+  running=true;paused=false;hilPending=false;phI=0;stI=0;
+  addLog('[START] Full SDLC loop · 4 phases · 12 agents · Supervisor orchestrating','success');
+  tick();
+}
+function pauseLoop(){if(!running)return;paused=true;clearTimeout(tmr);addLog('[PAUSED] Loop paused','warn');}
+function resetLoop(){
+  running=false;paused=false;hilPending=false;clearTimeout(tmr);phI=0;stI=0;resetAll();
+  document.getElementById('pf').style.width='0%';document.getElementById('pl').textContent='Phase 0 / 4';
+  document.getElementById('sp').textContent='Waiting to start...';document.getElementById('sp').style.color='#8b949e';
+  document.getElementById('sd').textContent='Press Run to begin the full SDLC loop';
+  document.getElementById('hil-bar').classList.remove('show');
+  document.getElementById('ctx').style.width='15%';
+  document.getElementById('log').innerHTML='<div class="le info">[READY] Pipeline reset · Press Run to start</div>';
+}
+function triggerHIL(){
+  if(!running)return;paused=true;hilPending=true;clearTimeout(tmr);
+  const step=PIPELINE[phI].steps[stI];
+  document.getElementById('ha').textContent=step.lbl.split('—')[0].trim();
+  document.getElementById('hp').textContent=phI+1;
+  document.getElementById('hil-bar').classList.add('show');
+  const cur=document.getElementById(step.id);if(cur){cur.classList.remove('running');cur.classList.add('hil-wait');}
+  addLog('[HIL GATE] '+step.lbl+' · Awaiting human decision','warn');
+}
+function hilAction(cmd){
+  document.getElementById('hil-bar').classList.remove('show');hilPending=false;
+  if(cmd==='APPROVE'){addLog('[APPROVE] Advancing','success');paused=false;tick();}
+  else if(cmd==='REVISE'){addLog('[REVISE] Re-running with feedback','warn');paused=false;tick();}
+  else if(cmd==='SKIP'){addLog('[SKIP] Skipping step','warn');stI++;paused=false;if(stI>=PIPELINE[phI].steps.length){stI=0;phI++;}if(phI<PIPELINE.length)tick();else finish();}
+  else if(cmd==='PAUSE'){addLog('[PAUSE] Paused','warn');paused=true;}
+  else if(cmd==='HALT'){addLog('[HALT] Loop halted · State saved','error');running=false;resetAll();}
+}
+function sd(key){
+  const d=DET[key];if(!d)return;
+  document.getElementById('pt').textContent=d.title;
+  document.getElementById('pb').innerHTML=d.body;
+  document.getElementById('dpop').classList.add('show');
+  document.getElementById('ov').classList.add('show');
+}
+function closeD(){
+  document.getElementById('dpop').classList.remove('show');
+  document.getElementById('ov').classList.remove('show');
+}
+addLog('[READY] Full SDLC loop loaded · 4 phases · 12 agents · Press Run to start','info');
+</script>
+</body>
+</html>

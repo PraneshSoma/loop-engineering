@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Leadership Dashboard — Compounding Loop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0D1320; --ink-2:#0B111C; --surface:#161F33; --surface-2:#1B2740;
+    --border:#243149; --border-soft:#1E2A40;
+    --text:#EAEEF6; --muted:#7E8BA6; --faint:#56627C;
+    --human:#F0B23E;      /* human capital — warm */
+    --token:#2FD3C0;      /* token capital — cool */
+    --human-dim:#7a5c22; --token-dim:#1d6b63;
+    --good:#2FD3C0; --warn:#F0B23E; --bad:#E8645A;
+    --r:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(47,211,192,.07), transparent 55%),
+      radial-gradient(1000px 500px at 5% 0%, rgba(240,178,62,.06), transparent 50%),
+      var(--ink);
+    color:var(--text); font-family:'Inter',system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased; line-height:1.5; padding:32px 28px 64px;
+  }
+  .wrap{max-width:1180px;margin:0 auto}
+
+  /* header */
+  header{display:flex;justify-content:space-between;align-items:flex-end;
+    gap:24px;flex-wrap:wrap;margin-bottom:8px}
+  .eyebrow{font:600 12px/1 'JetBrains Mono',monospace;letter-spacing:.18em;
+    color:var(--token);text-transform:uppercase;margin-bottom:12px;
+    display:flex;align-items:center;gap:9px}
+  .eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--token);
+    box-shadow:0 0 0 4px rgba(47,211,192,.15)}
+  h1{font:600 33px/1.05 'Space Grotesk',sans-serif;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:14px;margin-top:8px;max-width:540px}
+  .controls{display:flex;gap:10px;align-items:center}
+  .select{position:relative}
+  select{appearance:none;background:var(--surface);color:var(--text);
+    border:1px solid var(--border);border-radius:10px;padding:10px 38px 10px 14px;
+    font:600 13px/1 'Inter',sans-serif;cursor:pointer;outline:none}
+  select:focus-visible{border-color:var(--token);box-shadow:0 0 0 3px rgba(47,211,192,.2)}
+  .select::after{content:"";position:absolute;right:14px;top:50%;
+    width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);
+    transform:translateY(-65%) rotate(45deg);pointer-events:none}
+
+  /* capital strip */
+  .capitals{display:flex;gap:0;margin:26px 0 22px;border:1px solid var(--border-soft);
+    border-radius:var(--r);overflow:hidden;background:var(--ink-2)}
+  .cap{flex:1;padding:14px 18px;display:flex;align-items:center;gap:12px;
+    border-right:1px solid var(--border-soft)}
+  .cap:last-child{border-right:none}
+  .cap .ic{width:30px;height:30px;border-radius:8px;flex:none;display:grid;place-items:center;
+    font:700 13px/1 'JetBrains Mono',monospace}
+  .cap.human .ic{background:rgba(240,178,62,.14);color:var(--human)}
+  .cap.token .ic{background:rgba(47,211,192,.14);color:var(--token)}
+  .cap.loop .ic{background:linear-gradient(135deg,rgba(240,178,62,.18),rgba(47,211,192,.18));color:#fff}
+  .cap .lbl{font:600 11px/1.3 'JetBrains Mono',monospace;letter-spacing:.08em;
+    color:var(--faint);text-transform:uppercase}
+  .cap .val{font:600 13px/1.3 'Inter',sans-serif;color:var(--text)}
+  .cap.loop{position:relative}
+  .cap.loop::before{content:"YOU ARE HERE";position:absolute;top:8px;right:14px;
+    font:700 8px/1 'JetBrains Mono',monospace;letter-spacing:.14em;color:var(--token);opacity:.8}
+
+  /* grid */
+  .grid{display:grid;gap:16px}
+  .hero-row{grid-template-columns:1.55fr 1fr;margin-bottom:16px}
+  .row-4{grid-template-columns:repeat(4,1fr);margin-bottom:16px}
+  @media(max-width:860px){.hero-row,.row-4{grid-template-columns:1fr 1fr}}
+  @media(max-width:560px){.hero-row,.row-4{grid-template-columns:1fr}}
+
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+    padding:20px 22px;position:relative}
+  .card h3{font:600 11px/1 'JetBrains Mono',monospace;letter-spacing:.12em;
+    color:var(--muted);text-transform:uppercase;display:flex;align-items:center;
+    gap:8px;margin-bottom:16px}
+  .card h3 .tag{margin-left:auto;font-size:9px;padding:3px 7px;border-radius:5px;
+    letter-spacing:.06em}
+  .tag.human{background:rgba(240,178,62,.13);color:var(--human)}
+  .tag.token{background:rgba(47,211,192,.13);color:var(--token)}
+
+  .bignum{font:600 46px/1 'Space Grotesk',sans-serif;letter-spacing:-.02em}
+  .num-sub{color:var(--muted);font-size:13px;margin-top:6px}
+  .delta{font:600 12px/1 'JetBrains Mono',monospace;padding:3px 8px;border-radius:6px;
+    display:inline-flex;align-items:center;gap:5px;margin-top:12px}
+  .delta.up{background:rgba(47,211,192,.13);color:var(--good)}
+  .delta.down-good{background:rgba(47,211,192,.13);color:var(--good)}
+  .delta.warn{background:rgba(240,178,62,.13);color:var(--warn)}
+
+  /* velocity hero */
+  .velo-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px}
+  .velo-now{font:600 40px/1 'Space Grotesk',sans-serif;letter-spacing:-.02em}
+  .velo-now small{font:500 15px/1 'Inter';color:var(--muted);margin-left:6px}
+  .chart{width:100%;height:150px;margin-top:6px}
+  .axis-lbls{display:flex;justify-content:space-between;margin-top:8px;
+    font:500 10px/1 'JetBrains Mono',monospace;color:var(--faint)}
+
+  /* progress (stories done) */
+  .ring-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%}
+  .ring{position:relative;width:160px;height:160px}
+  .ring .ctr{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+  .ring .ctr .pct{font:600 38px/1 'Space Grotesk',sans-serif}
+  .ring .ctr .of{font:500 12px/1 'JetBrains Mono',monospace;color:var(--muted);margin-top:5px}
+
+  /* phase bars */
+  .phase{margin-bottom:13px}
+  .phase:last-child{margin-bottom:0}
+  .phase-top{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px}
+  .phase-top .pn{color:var(--text);font-weight:500}
+  .phase-top .pv{color:var(--muted);font:600 11px/1 'JetBrains Mono',monospace}
+  .bar{height:7px;border-radius:4px;background:var(--border-soft);overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:4px;
+    background:linear-gradient(90deg,var(--human),var(--token))}
+  .bar.blocked i{background:var(--border);position:relative}
+  .blk{font:600 9px/1 'JetBrains Mono',monospace;color:var(--bad);margin-left:6px}
+
+  /* OI list */
+  .oi-row{display:flex;align-items:center;gap:10px;padding:9px 0;
+    border-bottom:1px solid var(--border-soft);font-size:13px}
+  .oi-row:last-child{border-bottom:none}
+  .oi-row .st{width:8px;height:8px;border-radius:50%;flex:none}
+  .st.done{background:var(--good)} .st.open{background:var(--warn)}
+  .oi-row .id{font:600 12px/1 'JetBrains Mono',monospace;color:var(--text);min-width:42px}
+  .oi-row .ds{color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .oi-row .ow{font:500 11px/1 'JetBrains Mono',monospace;color:var(--faint)}
+
+  /* compounding loop signature */
+  .loop-card{background:linear-gradient(160deg,var(--surface-2),var(--ink-2));
+    border:1px solid var(--border);border-radius:var(--r);padding:26px 28px;margin-bottom:16px}
+  .loop-card h3{color:var(--muted)}
+  .loop-stage{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+  @media(max-width:680px){.loop-stage{grid-template-columns:1fr}}
+  .stage{background:var(--ink-2);border:1px solid var(--border-soft);border-radius:11px;
+    padding:16px 16px 17px;position:relative}
+  .stage .k{font:700 10px/1 'JetBrains Mono',monospace;letter-spacing:.1em;margin-bottom:9px}
+  .stage.h .k{color:var(--human)} .stage.t .k{color:var(--token)}
+  .stage.c .k{color:#fff}
+  .stage .t1{font:600 15px/1.25 'Space Grotesk',sans-serif;margin-bottom:5px}
+  .stage .t2{font-size:12px;color:var(--muted)}
+  .stage .arrow{position:absolute;right:-11px;top:50%;transform:translateY(-50%);
+    width:20px;height:20px;color:var(--faint);z-index:2}
+  @media(max-width:680px){.stage .arrow{display:none}}
+
+  footer{margin-top:26px;padding:18px 22px;border:1px dashed var(--border);
+    border-radius:var(--r);display:flex;gap:14px;align-items:flex-start}
+  footer .fic{font-size:18px;flex:none}
+  footer p{font-size:13px;color:var(--muted);line-height:1.55}
+  footer b{color:var(--text);font-weight:600}
+  .src{margin-top:18px;font:500 11px/1.4 'JetBrains Mono',monospace;color:var(--faint)}
+
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  .fade{opacity:0;transform:translateY(10px);animation:fi .6s ease forwards}
+  @keyframes fi{to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="eyebrow"><span class="dot"></span>Compounding Loop · Observability</div>
+      <h1>Leadership Dashboard</h1>
+      <p class="sub">Human + AI output, measured together. Human judgment resolves blockers; the pipeline turns that into shipped stories; the next decision builds on it.</p>
+    </div>
+    <div class="controls">
+      <div class="select"><select id="initiative" aria-label="Initiative">
+        <option>REQ-XXX · Sample Initiative</option>
+        <option>REQ-YYY · Second Initiative</option>
+        <option>REQ-ZZZ · Third Initiative</option>
+      </select></div>
+      <div class="select"><select id="window" aria-label="Time window">
+        <option value="all">All weeks</option>
+        <option value="4">Last 4 weeks</option>
+        <option value="2">Last 2 weeks</option>
+      </select></div>
+    </div>
+  </header>
+
+  <!-- capital context strip -->
+  <div class="capitals">
+    <div class="cap human"><div class="ic">H</div><div>
+      <div class="lbl">Human Capital</div><div class="val">CONTEXT.md + Prompt Files</div></div></div>
+    <div class="cap token"><div class="ic">T</div><div>
+      <div class="lbl">Token Capital</div><div class="val">Supervisor + Agents</div></div></div>
+    <div class="cap loop"><div class="ic">∞</div><div>
+      <div class="lbl">Compounding Loop</div><div class="val">HIL Gates + State File</div></div></div>
+  </div>
+
+  <!-- hero -->
+  <div class="grid hero-row">
+    <div class="card fade" style="animation-delay:.05s">
+      <h3>Story Velocity <span class="tag token">done / week</span></h3>
+      <div class="velo-head">
+        <div class="velo-now" id="veloNow">3<small>stories / wk</small></div>
+        <div class="delta up" id="veloDelta">▲ 3× vs week 1</div>
+      </div>
+      <svg class="chart" id="veloChart" viewBox="0 0 560 150" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="axis-lbls" id="veloAxis"></div>
+    </div>
+
+    <div class="card fade" style="animation-delay:.12s">
+      <h3>Initiative Completion</h3>
+      <div class="ring-wrap">
+        <div class="ring">
+          <svg width="160" height="160" viewBox="0 0 160 160">
+            <circle cx="80" cy="80" r="68" fill="none" stroke="var(--border-soft)" stroke-width="13"/>
+            <circle id="ringArc" cx="80" cy="80" r="68" fill="none" stroke="url(#cg)" stroke-width="13"
+              stroke-linecap="round" transform="rotate(-90 80 80)"/>
+            <defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="var(--human)"/><stop offset="1" stop-color="var(--token)"/>
+            </linearGradient></defs>
+          </svg>
+          <div class="ctr"><div class="pct" id="ringPct">44%</div><div class="of" id="ringOf">11 / 25 stories</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 metrics -->
+  <div class="grid row-4">
+    <div class="card fade" style="animation-delay:.18s">
+      <h3>Cycle Time <span class="tag token">days / story</span></h3>
+      <div class="bignum">2.1<small style="font:500 16px/1 Inter;color:var(--muted)">d</small></div>
+      <div class="num-sub">median, last 3 weeks</div>
+      <div class="delta down-good">▼ 50% from 4.2d</div>
+    </div>
+    <div class="card fade" style="animation-delay:.24s">
+      <h3>PR Throughput</h3>
+      <div class="bignum">2.4<small style="font:500 18px/1 Inter;color:var(--muted)">×</small></div>
+      <div class="num-sub">vs manual baseline</div>
+      <div class="delta up">▲ 14 PRs / 6 wks</div>
+    </div>
+    <div class="card fade" style="animation-delay:.30s">
+      <h3>OI Blockers <span class="tag human">human</span></h3>
+      <div class="bignum">5<small style="font:500 18px/1 Inter;color:var(--muted)">/9</small></div>
+      <div class="num-sub">resolved · 4 open</div>
+      <div class="delta warn">4 gating Phase D</div>
+    </div>
+    <div class="card fade" style="animation-delay:.36s">
+      <h3>First-Pass Rate <span class="tag token">token</span></h3>
+      <div class="bignum">78<small style="font:500 18px/1 Inter;color:var(--muted)">%</small></div>
+      <div class="num-sub">stages clearing gate w/o revise</div>
+      <div class="delta up">▲ from 61%</div>
+    </div>
+  </div>
+
+  <!-- phase completion + OI detail -->
+  <div class="grid hero-row">
+    <div class="card fade" style="animation-delay:.42s">
+      <h3>Phase Completion Rate</h3>
+      <div id="phases"></div>
+    </div>
+    <div class="card fade" style="animation-delay:.48s">
+      <h3>Open Items <span class="tag human">human judgment</span></h3>
+      <div id="oilist"></div>
+    </div>
+  </div>
+
+  <!-- compounding loop signature -->
+  <div class="loop-card fade" style="animation-delay:.54s">
+    <h3>The Compounding Loop — why these numbers move together</h3>
+    <div class="loop-stage">
+      <div class="stage h">
+        <svg class="arrow" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="k">HUMAN CAPITAL</div>
+        <div class="t1">Resolve an OI blocker</div>
+        <div class="t2">A lead clears OI-07, unblocking the blocked story and all of Phase D.</div>
+      </div>
+      <div class="stage t">
+        <svg class="arrow" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="k">TOKEN CAPITAL</div>
+        <div class="t1">Pipeline ships the stories</div>
+        <div class="t2">The loop runs the newly unblocked stories — velocity rises, cycle time falls.</div>
+      </div>
+      <div class="stage c">
+        <div class="k">COMPOUNDING</div>
+        <div class="t1">The next decision is cheaper</div>
+        <div class="t2">First-pass rate climbs on real in-house traces. The loop is stronger than last week.</div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="fade" style="animation-delay:.6s">
+    <span class="fic">📈</span>
+    <p>This dashboard is the <b>private eval</b>. When first-pass rate rises and cycle time falls week over week, the loop is getting stronger on traces from inside the organisation — not on a public benchmark. <b>Human judgment sets the goals; token capital executes them; the two compound.</b></p>
+  </footer>
+
+  <div class="src">Representative data · wires to <b>pipeline_state.json</b> + <b>telemetry.schema.json</b> when the telemetry layer is live · Loop Engineering v2.1</div>
+</div>
+
+<script>
+const DATA = {
+  velocity: {
+    weeks: ['Wk1','Wk2','Wk3','Wk4','Wk5','Wk6'],
+    done:  [1, 2, 2, 3, 3, 3]
+  },
+  done: 11, total: 25,
+  phases: [
+    {n:'Phase A — Foundation',     done:2, total:3, blocked:false},
+    {n:'Phase B — Core Build',     done:4, total:6, blocked:false},
+    {n:'Phase C — Endpoints',      done:5, total:9, blocked:false},
+    {n:'Phase D — Extended Build', done:0, total:5, blocked:true},
+    {n:'Phase E — Validate & Cutover', done:0, total:2, blocked:false}
+  ],
+  ois: [
+    {id:'OI-01', ds:'<resolved open item — sample>',        owner:'Lead A', done:true},
+    {id:'OI-02', ds:'<resolved open item — sample>',        owner:'Lead B', done:true},
+    {id:'OI-03', ds:'<resolved open item — sample>',        owner:'Lead A', done:true},
+    {id:'OI-04', ds:'<resolved open item — sample>',        owner:'PM',     done:true},
+    {id:'OI-05', ds:'<resolved open item — sample>',        owner:'Lead C', done:true},
+    {id:'OI-06', ds:'<open item blocking a story — sample>', owner:'Lead B', done:false},
+    {id:'OI-07', ds:'<open item blocking Phase D — sample>', owner:'Lead A', done:false},
+    {id:'OI-08', ds:'<open item blocking Phase D — sample>', owner:'EM',     done:false},
+    {id:'OI-09', ds:'<open item — sample>',                  owner:'PM',     done:false}
+  ]
+};
+
+/* velocity line chart (SVG) */
+function drawVelocity(weeks, done){
+  const W=560,H=150,pad=12;
+  const max=Math.max(...done)+1;
+  const x=i=>pad+(W-2*pad)*(i/(weeks.length-1));
+  const y=v=>H-pad-(H-2*pad)*(v/max);
+  const pts=done.map((v,i)=>[x(i),y(v)]);
+  const line=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area=line+` L${x(weeks.length-1).toFixed(1)} ${H-pad} L${pad} ${H-pad} Z`;
+  const svg=document.getElementById('veloChart');
+  svg.innerHTML=`
+    <defs>
+      <linearGradient id="vg" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="var(--human)"/><stop offset="1" stop-color="var(--token)"/>
+      </linearGradient>
+      <linearGradient id="va" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="rgba(47,211,192,.22)"/><stop offset="1" stop-color="rgba(47,211,192,0)"/>
+      </linearGradient>
+    </defs>
+    <path d="${area}" fill="url(#va)"/>
+    <path d="${line}" fill="none" stroke="url(#vg)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    ${pts.map((p,i)=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i===pts.length-1?5:3.5}" fill="${i===pts.length-1?'var(--token)':'var(--surface)'}" stroke="var(--token)" stroke-width="2"/>`).join('')}
+  `;
+  document.getElementById('veloAxis').innerHTML=weeks.map(w=>`<span>${w}</span>`).join('');
+}
+
+/* progress ring */
+function drawRing(done,total){
+  const pct=done/total, r=68, c=2*Math.PI*r;
+  const arc=document.getElementById('ringArc');
+  arc.style.strokeDasharray=c;
+  arc.style.strokeDashoffset=c*(1-pct);
+  document.getElementById('ringPct').textContent=Math.round(pct*100)+'%';
+  document.getElementById('ringOf').textContent=`${done} / ${total} stories`;
+}
+
+/* phases */
+function drawPhases(ph){
+  document.getElementById('phases').innerHTML=ph.map(p=>{
+    const pct=p.total? Math.round(p.done/p.total*100):0;
+    return `<div class="phase">
+      <div class="phase-top"><span class="pn">${p.n}${p.blocked?'<span class="blk">BLOCKED</span>':''}</span>
+      <span class="pv">${p.done}/${p.total}</span></div>
+      <div class="bar ${p.blocked?'blocked':''}"><i style="width:${p.blocked?0:pct}%"></i></div>
+    </div>`;
+  }).join('');
+}
+
+/* OI list */
+function drawOIs(ois){
+  document.getElementById('oilist').innerHTML=ois.map(o=>
+    `<div class="oi-row"><span class="st ${o.done?'done':'open'}"></span>
+     <span class="id">${o.id}</span><span class="ds">${o.ds}</span>
+     <span class="ow">${o.owner}</span></div>`).join('');
+}
+
+function render(win){
+  let weeks=DATA.velocity.weeks, done=DATA.velocity.done;
+  if(win!=='all'){const n=parseInt(win);weeks=weeks.slice(-n);done=done.slice(-n);}
+  drawVelocity(weeks,done);
+  const now=done[done.length-1], first=DATA.velocity.done[0];
+  document.getElementById('veloNow').innerHTML=`${now}<small>stories / wk</small>`;
+  const mult=(now/first);
+  document.getElementById('veloDelta').textContent=`▲ ${mult%1===0?mult:mult.toFixed(1)}× vs week 1`;
+  drawRing(DATA.done,DATA.total);
+  drawPhases(DATA.phases);
+  drawOIs(DATA.ois);
+}
+
+render('all');
+document.getElementById('window').addEventListener('change',e=>render(e.target.value));
+</script>
+</body>
+</html>

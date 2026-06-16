@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Loop Engineering — Observability</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#0D1320;--surface:#161F33;--border:#243149;--border-soft:#1E2A40;
+    --text:#EAEEF6;--muted:#7E8BA6;--faint:#56627C;--human:#F0B23E;--token:#2FD3C0}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(1000px 500px at 85% -10%,rgba(47,211,192,.08),transparent 55%),
+    radial-gradient(1000px 500px at 5% 0%,rgba(240,178,62,.07),transparent 50%),var(--ink);
+    color:var(--text);font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased;
+    min-height:100vh;padding:60px 28px}
+  .wrap{max-width:1000px;margin:0 auto}
+  .eyebrow{font:600 12px/1 'JetBrains Mono',monospace;letter-spacing:.18em;color:var(--token);text-transform:uppercase;margin-bottom:14px}
+  h1{font:600 40px/1.05 'Space Grotesk',sans-serif;letter-spacing:-.02em;margin-bottom:12px}
+  .lede{color:var(--muted);font-size:15px;max-width:600px;margin-bottom:42px;line-height:1.6}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  @media(max-width:760px){.cards{grid-template-columns:1fr}}
+  a.card{display:block;text-decoration:none;color:inherit;background:var(--surface);
+    border:1px solid var(--border);border-radius:16px;padding:26px 24px;transition:transform .18s,border-color .18s}
+  a.card:hover{transform:translateY(-3px);border-color:var(--token)}
+  a.card:focus-visible{outline:2px solid var(--token);outline-offset:3px}
+  .badge{font:600 10px/1 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;
+    padding:5px 9px;border-radius:6px;display:inline-block;margin-bottom:18px}
+  .badge.token{background:rgba(47,211,192,.13);color:var(--token)}
+  .badge.loop{background:linear-gradient(135deg,rgba(240,178,62,.16),rgba(47,211,192,.16));color:#fff}
+  .badge.all{background:rgba(240,178,62,.13);color:var(--human)}
+  .card h2{font:600 21px/1.1 'Space Grotesk',sans-serif;margin-bottom:8px}
+  .card p{color:var(--muted);font-size:13px;line-height:1.55;margin-bottom:16px}
+  .card .who{font:600 11px/1 'JetBrains Mono',monospace;color:var(--faint)}
+  .arrow{color:var(--token);font-weight:600;font-size:14px;margin-top:14px;display:inline-block}
+  .note{margin-top:42px;font:500 12px/1.5 'JetBrains Mono',monospace;color:var(--faint);
+    border:1px dashed var(--border);border-radius:12px;padding:16px 18px}
+  .note b{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">Observability Layer</div>
+  <h1>The dashboards are the private eval</h1>
+  <p class="lede">Each dashboard observes a different layer of the compounding system. First-pass rate improving week over week means the loop is getting stronger — on real traces from inside the organisation, not a public benchmark.</p>
+
+  <div class="cards">
+    <a class="card" href="engineering.html">
+      <span class="badge token">Token Capital</span>
+      <h2>Engineering</h2>
+      <p>AI execution quality — token burn per agent, cost per story, first-pass rate, model fallback frequency.</p>
+      <span class="who">for · engineers + tech leads</span>
+      <div class="arrow">Open →</div>
+    </a>
+    <a class="card" href="leadership.html">
+      <span class="badge loop">Compounding Loop</span>
+      <h2>Leadership</h2>
+      <p>Human + AI output together — story velocity, cycle time, PR throughput vs manual, OI blockers, phase completion.</p>
+      <span class="who">for · EMs + PMs</span>
+      <div class="arrow">Open →</div>
+    </a>
+    <a class="card" href="executive.html">
+      <span class="badge all">All Three Capitals</span>
+      <h2>Executive</h2>
+      <p>ROI of the full system — cost saved (TCO), hours redirected, risk reduction, portfolio health.</p>
+      <span class="who">for · directors + leadership</span>
+      <div class="arrow">Open →</div>
+    </a>
+  </div>
+
+  <div class="note">All three read the same source: <b>telemetry/events.ndjson</b> (per <b>schemas/telemetry.schema.json</b>) plus <b>config/loop.config.json</b> economics. Representative data today; real the moment the telemetry layer emits and the day-rate is set.</div>
+
+  <div class="note" style="margin-top:14px">See the full <b>12-agent fleet</b> animate across all four phases (Discovery → Design → Build → Validate &amp; Release): <a href="sdlc_loop.html" style="color:var(--token)">open the loop visualization →</a></div>
+</div>
+</body>
+</html>
