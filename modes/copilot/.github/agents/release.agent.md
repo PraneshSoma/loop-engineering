@@ -13,8 +13,12 @@ handoffs: ['supervisor']
 
 ## Inputs
 ```json
-{ "shadow_verdict": "<PASS required>", "review_report": "<all gates pass required>", "self_heal": null }
+{ "context_packet": "pipeline/.context/initiative/release.json", "shadow_verdict": "<PASS required>", "review_report": "<all gates pass required>", "self_heal": null }
 ```
+
+Read `context_packet` first. It supplies the current topology, operational
+constraints, Build Rules, requirements, and approved design. Stop on any
+packet-listed missing production input rather than inventing one.
 
 ## Job
 Produce the cutover runbook, rollback plan, and retirement milestone; execute the

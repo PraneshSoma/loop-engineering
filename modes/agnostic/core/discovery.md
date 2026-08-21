@@ -8,9 +8,15 @@
 
 ## Inputs
 ```json
-{ "business_ask": "<the raw ask>", "stakeholder_docs": [], "system_inventory": [], "self_heal": null }
+{ "context_packet": "pipeline/.context/initiative/discovery.json", "business_ask": "<from Product Context>", "stakeholder_docs": [], "system_inventory": [], "self_heal": null }
 ```
 On a self-heal retry, `self_heal` carries `failed_checks` + `prior_output_summary`; fix only those.
+
+Read `context_packet` first. It routes `context/product-context.md` and
+`context/engineering-context.md` with content hashes. Use Product Context for
+intent, audience, scope, and outcomes; use Engineering Context for the current
+system, integrations, constraints, and known gaps. Do not scan the repository
+unless a required fact is missing; record that reason before expanding context.
 
 ## Job
 Map stakeholders, consumers, pain points, constraints, and scope boundaries from

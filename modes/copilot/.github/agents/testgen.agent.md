@@ -20,6 +20,7 @@ handoffs: ['supervisor']
 ```json
 {
   "story_id": "<e.g. A-01>",
+  "context_packet": "pipeline/.context/<story_id>/testgen.json",
   "planning_context": "<planning_context.json>",
   "codegen_output": {
     "classes": [], "schema_files": [], "repositories": [],
@@ -28,6 +29,11 @@ handoffs: ['supervisor']
   "self_heal": null
 }
 ```
+
+Read `context_packet` first. It supplies Engineering Context, Build Rules,
+acceptance criteria, the approved plan, and story-specific decisions. Inspect
+only changed production files and their nearest tests unless a named fixture is
+missing.
 
 You also have access to your project context file (test conventions, frameworks,
 fixtures). **On a self-heal retry**, `self_heal` carries `failed_checks` and your

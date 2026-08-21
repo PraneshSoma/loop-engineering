@@ -5,8 +5,12 @@
 
 ## Inputs
 ```json
-{ "requirements": "<requirements.md>", "architecture_context": "<existing system context>", "self_heal": null }
+{ "context_packet": "pipeline/.context/initiative/adr.json", "requirements": "<requirements.md>", "architecture_context": "<from Engineering Context>", "self_heal": null }
 ```
+
+Read `context_packet` first. It supplies current Engineering Context, compact
+Build Rules, and approved requirements. Do not rescan the repository to rebuild
+the architecture inventory; expand only for a specific missing decision input.
 
 ## Job
 For each significant decision, evaluate options and document the choice with

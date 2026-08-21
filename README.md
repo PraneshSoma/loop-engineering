@@ -32,9 +32,11 @@ loop-engineering/
 │   ├── supervisor.md  planning.md  codegen.md  testgen.md  rfc.md
 ├── config/
 │   └── loop.config.json     # tiers · budgets · guardrails · telemetry · economics
+├── context/                 # Product · Engineering · Build Context + routing manifest
 ├── schemas/                 # pipeline_state · telemetry · audit_log (JSON Schema)
 ├── tools/
-│   └── generate.mjs         # single source -> both modes
+│   ├── generate.mjs         # single source -> both modes
+│   └── build-context-packet.mjs # stage-scoped, content-hashed context routing
 ├── modes/                   # GENERATED — do not hand-edit
 │   ├── copilot/.github/     # agents/*.agent.md + prompts + copilot-instructions
 │   └── agnostic/core/       # *.md + models.json + CLAUDE.md
@@ -79,6 +81,23 @@ self-report), self-heal with **repetition detection** (halt early if the same
 failure recurs), per-story git checkpoint + auto-revert, atomic state writes,
 run lock, secret scan, prompt+model version pinning.
 
+## Composite Context — faster loops without context drift
+
+The loop separates context into four layers:
+
+- **Product Context** — users, problem, outcomes, scope, priorities, and terms.
+- **Engineering Context** — current architecture, module boundaries,
+  integrations, constraints, topology, and quality commands.
+- **Build Context** — compact non-negotiable code, safety, and test rules.
+- **Delivery Context** — approved Discovery, Requirements, ADR, LLD, story, and
+  validation artifacts.
+
+`context/composite-context.json` routes only the relevant layers to each stage.
+The Supervisor creates a SHA-256-backed packet before every handoff; unchanged
+inputs reuse the same cache key, and missing required sources stop the loop.
+This prevents every agent from rescanning the repository and prevents the full
+accumulated transcript from growing across stages. See `context/README.md`.
+
 ## Telemetry → the three dashboards
 
 Every agent run emits one record (`schemas/telemetry.schema.json`) to
@@ -113,10 +132,12 @@ the first run:
    create a project context file your agents read (Copilot:
    `.github/copilot-instructions.md`; Claude Code: `CLAUDE.md` — both are
    generated, so seed them from `config.initiative` + your rules).
-2. **`agents/supervisor.md`** — replace the placeholder story queue (`PHASE A…D`)
+2. **`context/`** — fill Product Context, Engineering Context, and the compact
+   Build Rules. Update the routing manifest only if your artifact paths differ.
+3. **`agents/supervisor.md`** — replace the placeholder story queue (`PHASE A…D`)
    with your initiative's stories in dependency order. Or let the **Story Gen
    agent** produce the queue from your requirement (Phases 1–2).
-3. **`config/loop.config.json`** — set:
+4. **`config/loop.config.json`** — set:
    - `initiative` → your real ID (replaces `REQ-XXX`)
    - `guardrails.test_command` / `lint_command` → your stack's commands
    - `agent_tiers` → which agents get strong/mid/cheap models (defaults are sane)
@@ -133,6 +154,8 @@ Emits `modes/copilot/` and `modes/agnostic/` from the single source. Re-run this
 after any edit to `agents/` or `config/` — never hand-edit `modes/`.
 
 ### Step 3 — Install into your repo
+- Copy `context/` and `tools/build-context-packet.mjs` into the corresponding
+  paths in the target repo, then fill the three context templates.
 - **Copilot:** copy `modes/copilot/.github/` into your repo root.
 - **Claude Code:** point it at `modes/agnostic/` (it reads `CLAUDE.md` + `core/`).
 

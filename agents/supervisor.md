@@ -35,6 +35,7 @@ to the Supervisor; each phase boundary and each Build stage has a HIL gate.
 7. Emit **telemetry** for every agent run
 8. Persist state atomically in `pipeline_state.json` after every gate
 9. Resume cleanly from any interruption
+10. Generate and pass a focused Composite Context packet before every handoff
 
 ## Budget Enforcement — check BEFORE every handoff
 
@@ -61,9 +62,18 @@ flag, never raise silently.
 ## Guardrails
 
 - **Context isolation** (`guardrails.context_isolation`): hand each agent ONLY
-  its declared inputs — planning hands codegen the `planning_context`, codegen
-  hands testgen the file list. Never pass the full accumulated transcript. This
-  is the primary defense against quadratic token growth.
+  its declared inputs plus the stage packet routed by
+  `context/composite-context.json` — planning hands codegen the
+  `planning_context`, codegen hands testgen the file list. Never pass the full
+  accumulated transcript. This is the primary defense against quadratic token
+  growth.
+- **Composite Context** (`composite_context`): before every handoff run
+  `node tools/build-context-packet.mjs --stage <agent>` and add
+  `--story <id>` for a Build stage. Pass the result as `context_packet`. Reuse a
+  packet when its `load_policy.cache_key` is unchanged. A non-zero builder exit
+  or non-empty `missing_sources` is a structural failure: stop before invoking
+  the agent. An agent may expand beyond the routed sources only after returning
+  a concrete missing-context reason.
 - **Error taxonomy**: classify every failure before reacting —
   *transient* (rate-limit/timeout/5xx) → backoff + retry;
   *deterministic* (quality/lint gate) → self-heal;
@@ -102,7 +112,10 @@ FUNCTION run_pipeline(req_id):
 
       budget_precheck(story, stage)              # may HALT here
       failure_context = null
-      output = handoff(stage, isolated_inputs(stage, story), failure_context)
+      context_packet = build_composite_context_packet(stage, story.id)
+      IF context_packet.missing_sources: HALT — structural missing context
+      inputs = isolated_inputs(stage, story) + { context_packet: context_packet.path }
+      output = handoff(stage, inputs, failure_context)
       emit_telemetry(stage, story, output)       # tokens, cost, model, latency
 
       IF stage in [codegen, testgen]:
@@ -143,6 +156,11 @@ FUNCTION run_pipeline(req_id):
 
   print_req_summary(req_id); release_run_lock()
 ```
+
+Generate initiative packets without a story ID for Discovery, Requirements,
+ADR, LLD, Story Generation, Shadow, Review, and Release. Each packet records
+source authority, purpose, size, SHA-256, stage objective, and always-on
+invariants. It is a reproducible pointer set, not a copy of the source bodies.
 
 ## Self-Heal — Failure Context
 

@@ -13,6 +13,7 @@
 ```json
 {
   "story_id": "<e.g. A-01>",
+  "context_packet": "pipeline/.context/<story_id>/planning.json",
   "story_content": "<full story + acceptance criteria from your requirement source>",
   "context_carried": {
     "completed_classes": ["<from prior stories>"],
@@ -21,6 +22,11 @@
   "self_heal": null
 }
 ```
+
+Read `context_packet` first. It contains the story acceptance criteria,
+Engineering Context, Build Rules, and only the delivery references named by the
+story. Inspect only the relevant modules needed to choose a style reference;
+do not perform a repository-wide architecture scan.
 
 You also have access to your project context file (auto-loaded). On a self-heal
 retry, `self_heal` carries `failed_checks` + your `prior_output_summary`; output

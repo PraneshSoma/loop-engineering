@@ -13,8 +13,12 @@ handoffs: ['supervisor']
 
 ## Inputs
 ```json
-{ "prs": [], "build_artifacts": [], "self_heal": null }
+{ "context_packet": "pipeline/.context/initiative/review.json", "prs": [], "build_artifacts": [], "self_heal": null }
 ```
+
+Read `context_packet` first. It supplies Engineering Context, Build Rules,
+requirements, approved design, and the story queue. Review changed artifacts
+against those inputs instead of reconstructing the architecture from scratch.
 
 ## Job
 Audit every PR/artifact from Build against the project's quality and security

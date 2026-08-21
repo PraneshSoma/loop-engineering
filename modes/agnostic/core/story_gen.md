@@ -8,8 +8,12 @@
 
 ## Inputs
 ```json
-{ "approved_lld": "<LLD vN>", "adrs": [], "nfrs": [], "team_velocity": "<optional>", "self_heal": null }
+{ "context_packet": "pipeline/.context/initiative/story_gen.json", "approved_lld": "<LLD vN>", "adrs": [], "nfrs": [], "team_velocity": "<optional>", "self_heal": null }
 ```
+
+Read `context_packet` first. Use Product Context for priority and outcomes,
+Engineering Context for current component boundaries, and approved delivery
+artifacts for scope. Do not create rediscovery stories for captured facts.
 
 ## Job
 Decompose the LLD into stories with acceptance criteria, effort, and an explicit

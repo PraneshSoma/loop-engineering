@@ -13,8 +13,12 @@ handoffs: ['supervisor']
 
 ## Inputs
 ```json
-{ "discovery_brief": "<from Discovery Agent>", "constraints": [], "self_heal": null }
+{ "context_packet": "pipeline/.context/initiative/requirements.json", "discovery_brief": "<from Discovery Agent>", "constraints": [], "self_heal": null }
 ```
+
+Read `context_packet` first. It supplies Product Context, Engineering Context,
+and the approved discovery artifact. Do not reload unrelated Design or Build
+artifacts or reconstruct architecture already captured in Engineering Context.
 
 ## Job
 Turn the brief into functional + non-functional requirements with testable

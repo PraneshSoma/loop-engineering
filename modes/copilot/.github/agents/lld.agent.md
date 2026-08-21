@@ -13,8 +13,12 @@ handoffs: ['supervisor']
 
 ## Inputs
 ```json
-{ "approved_adrs": [], "requirements": "<requirements.md>", "entity_inventory": [], "self_heal": null }
+{ "context_packet": "pipeline/.context/initiative/lld.json", "approved_adrs": [], "requirements": "<requirements.md>", "entity_inventory": [], "self_heal": null }
 ```
+
+Read `context_packet` first. It supplies current Engineering Context, Build
+Rules, approved requirements, and accepted ADRs with content hashes. Treat that
+packet as the design input version and avoid repository-wide rediscovery.
 
 ## Job
 Turn approved decisions into a concrete, versioned design: data model/schema,
