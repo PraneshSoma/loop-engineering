@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://commerce-trust-labs.github.io/schemas/context-packet/0.1",
+  "title": "Context Packet",
+  "description": "Output of tools/build-context-packet.mjs. A blocked packet carries no sources and is never written to disk.",
+  "type": "object",
+  "required": ["status", "revision", "manifest", "stage", "load_policy", "sources", "missing_sources"],
+  "properties": {
+    "status": { "enum": ["ok", "blocked"] },
+    "revision": {
+      "type": "object",
+      "required": ["ref", "commit"],
+      "properties": {
+        "ref": { "type": "string", "description": "WORKTREE, or the git revision passed with --ref" },
+        "commit": { "type": ["string", "null"] }
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "required": ["path", "sha256"],
+      "properties": { "path": { "type": "string" }, "sha256": { "type": "string" } }
+    },
+    "stage": { "type": "string" },
+    "story": { "type": ["object", "null"] },
+    "task": { "type": ["object", "null"] },
+    "claims": { "type": "array" },
+    "load_policy": {
+      "type": "object",
+      "required": ["cache_key"],
+      "properties": { "cache_key": { "type": "string" }, "instruction": { "type": "string" } }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "path", "layer", "authority", "trust_tier", "revision", "sha256"],
+        "properties": {
+          "key": { "type": "string" },
+          "path": { "type": "string" },
+          "layer": { "type": "string" },
+          "authority": { "type": "string" },
+          "trust_tier": { "enum": ["authoritative", "curated", "generated", "untrusted"] },
+          "owner": { "type": ["string", "null"] },
+          "revision": { "type": ["string", "null"] },
+          "bytes": { "type": "integer" },
+          "sha256": { "type": "string" }
+        }
+      }
+    },
+    "missing_sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "path", "reason"],
+        "properties": { "key": { "type": "string" }, "path": { "type": "string" }, "reason": { "type": "string" } }
+      }
+    }
+  }
+}

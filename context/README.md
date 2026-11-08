@@ -43,11 +43,24 @@ Supervisor resolves it before each handoff with
 node tools/build-context-packet.mjs --stage discovery
 node tools/build-context-packet.mjs --stage planning --story A-01
 node tools/build-context-packet.mjs --stage codegen --story A-01 --stdout
+# A single task with no pipeline, read from a protected commit of another repo:
+node tools/build-context-packet.mjs --root ../my-service --ref origin/main --stage codegen --task task-contract.json --stdout
 ```
 
-Packets are written under the git-ignored `pipeline/.context/` directory.
-Missing required sources produce exit code `2`, so the Supervisor stops before
-invoking an agent with incomplete context.
+Packets are written under the git-ignored `pipeline/.context/` directory. A packet is
+**blocked** (exit code `2`, `status: "blocked"`, no sources, nothing written to disk) when
+any of the following is true:
+- a required source is missing, empty, or still contains template placeholders;
+- a source is past its `max_age_days` review window;
+- a referenced ADR doesn't exist or isn't `Status: Accepted`;
+- a story has no acceptance criteria.
+
+Paths are confined to the repo. Sources under `context/proposed/` are never routed.
+
+`--ref` reads the manifest and every source from a git revision instead of the working
+tree, so uncommitted or agent-made edits can't change what an agent is told. Each source
+records the `revision`, `trust_tier` and `owner` it was read with. The cache key changes
+when the commit changes.
 
 ## Maintenance
 

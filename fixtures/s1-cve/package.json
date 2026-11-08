@@ -1,0 +1,14 @@
+{
+  "name": "s1-cve-fixture",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "acceptance": "node --test \"acceptance/**/*.test.js\""
+  },
+  "dependencies": {
+    "lib-x": "^2.4.0",
+    "lib-y": "^1.2.0"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "_doc": "Rate card for turning token counts into USD where a vendor reports no cost (Codex). Prices are USD per million tokens. Fill these from your own contract or the vendor's current price page and set as_of. Left empty on purpose: until you do, cost is reported with basis 'unknown' rather than an invented number.",
+  "as_of": null,
+  "models": {}
+}

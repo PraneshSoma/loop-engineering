@@ -1,0 +1,158 @@
+{
+  "schema_version": "1.0",
+  "initiative": "REQ-XXX",
+  "description": "Stage routing for focused, reproducible Product, Engineering, Build, and Delivery Context packets.",
+  "packet_builder": "tools/build-context-packet.mjs",
+  "packet_cache": "pipeline/.context",
+  "source_registry": {
+    "product_context": {
+      "path": "context/product-context.md",
+      "layer": "product_context",
+      "authority": "product_input",
+      "purpose": "Users, problem, desired outcomes, scope, priorities, terminology, and success measures"
+    },
+    "engineering_context": {
+      "path": "context/engineering-context.md",
+      "layer": "engineering_context",
+      "authority": "engineering_input",
+      "purpose": "Current implementation, architecture, module boundaries, integrations, constraints, and local topology"
+    },
+    "build_context": {
+      "path": "context/CONTEXT.md",
+      "layer": "build_context",
+      "authority": "build_rules",
+      "purpose": "Compact non-negotiable coding, safety, and test rules"
+    },
+    "discovery_brief": {
+      "path": "pipeline/discovery_brief.md",
+      "layer": "delivery_context",
+      "authority": "approved_artifact",
+      "purpose": "Approved discovery output"
+    },
+    "requirements": {
+      "path": "pipeline/requirements.md",
+      "layer": "delivery_context",
+      "authority": "approved_artifact",
+      "purpose": "Approved functional and non-functional requirements"
+    },
+    "adrs": {
+      "path": "pipeline/adr",
+      "layer": "delivery_context",
+      "authority": "accepted_decisions",
+      "purpose": "Accepted architecture decisions",
+      "kind": "directory",
+      "include": "ADR-*.md"
+    },
+    "lld": {
+      "path": "pipeline/lld/LLD-v1.md",
+      "layer": "delivery_context",
+      "authority": "approved_artifact",
+      "purpose": "Approved low-level design"
+    },
+    "story_queue": {
+      "path": "pipeline/story_queue.json",
+      "layer": "delivery_context",
+      "authority": "execution_queue",
+      "purpose": "Dependency-ordered story scope and acceptance criteria"
+    }
+  },
+  "routes": {
+    "discovery": {
+      "objective": "Understand product intent and the current engineering environment without rediscovering the repository.",
+      "required": ["product_context", "engineering_context"],
+      "story_specific": false
+    },
+    "requirements": {
+      "objective": "Turn approved discovery into traceable requirements grounded in product outcomes and engineering constraints.",
+      "required": ["product_context", "engineering_context", "discovery_brief"],
+      "story_specific": false
+    },
+    "adr": {
+      "objective": "Make architecture decisions against current engineering reality and approved requirements.",
+      "required": ["engineering_context", "build_context", "requirements"],
+      "story_specific": false
+    },
+    "lld": {
+      "objective": "Produce implementable design consistent with current architecture, build rules, requirements, and accepted decisions.",
+      "required": [
+        "engineering_context",
+        "build_context",
+        "requirements",
+        "adrs"
+      ],
+      "story_specific": false
+    },
+    "story_gen": {
+      "objective": "Create a dependency-ordered queue aligned to product priorities, current architecture, requirements, decisions, and design.",
+      "required": [
+        "product_context",
+        "engineering_context",
+        "requirements",
+        "adrs",
+        "lld"
+      ],
+      "story_specific": false
+    },
+    "planning": {
+      "objective": "Decompose one story using current architecture, build rules, and only delivery references named by the story.",
+      "required": ["engineering_context", "build_context", "story_queue"],
+      "dynamic_story_references": true,
+      "story_specific": true
+    },
+    "codegen": {
+      "objective": "Implement the approved plan within current module boundaries and non-negotiable build rules.",
+      "required": ["engineering_context", "build_context", "story_queue"],
+      "dynamic_story_references": true,
+      "include_planning_context": true,
+      "story_specific": true
+    },
+    "testgen": {
+      "objective": "Test changed behavior against acceptance criteria, the approved plan, engineering constraints, and story decisions.",
+      "required": ["engineering_context", "build_context", "story_queue"],
+      "dynamic_story_references": true,
+      "include_planning_context": true,
+      "story_specific": true
+    },
+    "rfc": {
+      "objective": "Create a reproducible story audit summary from acceptance criteria, plan, implementation, and tests.",
+      "required": ["engineering_context", "story_queue"],
+      "dynamic_story_references": true,
+      "include_planning_context": true,
+      "include_pr_summary": true,
+      "story_specific": true
+    },
+    "shadow": {
+      "objective": "Compare old and new behavior using current architecture and approved release requirements.",
+      "required": ["engineering_context", "requirements", "lld"],
+      "story_specific": false
+    },
+    "review": {
+      "objective": "Audit changes against engineering constraints, build rules, requirements, design, and story evidence.",
+      "required": [
+        "engineering_context",
+        "build_context",
+        "requirements",
+        "lld",
+        "story_queue"
+      ],
+      "story_specific": false
+    },
+    "release": {
+      "objective": "Prepare release from current topology, operational constraints, approved requirements, and validation evidence.",
+      "required": [
+        "engineering_context",
+        "build_context",
+        "requirements",
+        "lld"
+      ],
+      "story_specific": false
+    }
+  },
+  "always_on_invariants": [
+    "Load only the sources routed to the current stage.",
+    "Record a specific missing-context reason before expanding beyond the packet.",
+    "Never pass the full accumulated agent transcript downstream.",
+    "Treat Product Context as intent, Engineering Context as current reality, Build Context as non-negotiable rules, and accepted Delivery Context as the implementation authority.",
+    "Do not invent missing baselines, architecture facts, decisions, owners, or production constraints."
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "claims": [
+    {
+      "id": "C1",
+      "text": "lib-y@1 requires lib-x@^2, so lib-x must stay on major 2",
+      "source": "context/engineering-context.md",
+      "check": { "kind": "npm-dependency-major", "package": "lib-y", "dependency": "lib-x", "major": 2 }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+# Template: copy to .github/CODEOWNERS and require code-owner review in a ruleset.
+# Agents may propose context changes only under context/proposed/ (not owned here,
+# never routed). Promoting a proposal is a human-reviewed PR by the layer's owner.
+
+/context/product-context.md      @<product-owner>
+/context/engineering-context.md  @<owning-team>
+/context/CONTEXT.md              @<tech-leads>
+/context/composite-context.json  @<tech-leads>
+/context/claims.json             @<owning-team>
+/pipeline/adr/                   @<architecture-forum>
+/task-contract.json              @<owning-team>
+/acceptance/                     @<owning-team>
+/test/                           @<owning-team>
+/.claude/                        @<platform-team>
+/.codex/                         @<platform-team>
+/.github/                        @<platform-team>
+/AGENTS.md                       @<tech-leads>
+/CLAUDE.md                       @<tech-leads>

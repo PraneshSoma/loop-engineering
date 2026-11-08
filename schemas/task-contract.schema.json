@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://commerce-trust-labs.github.io/schemas/task-contract/0.1",
+  "title": "Task Contract",
+  "description": "The standalone entry point for one task: goal, scope, constraints (pins) and executable acceptance criteria. ctl-verify reads it from the base ref, so the agent cannot weaken it.",
+  "type": "object",
+  "required": ["contract_version", "task_id", "goal", "protected_paths"],
+  "anyOf": [
+    { "required": ["pins"], "properties": { "pins": { "minItems": 1 } } },
+    { "required": ["acceptance"], "properties": { "acceptance": { "minItems": 1 } } }
+  ],
+  "properties": {
+    "contract_version": { "type": "string" },
+    "task_id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*-\\d+$" },
+    "goal": { "type": "string", "minLength": 1 },
+    "scope": {
+      "type": "object",
+      "properties": { "paths": { "type": "array", "items": { "type": "string" } } }
+    },
+    "protected_paths": {
+      "description": "Globs the change must not touch: tests, acceptance checks, context, hook and CI config.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "pins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["pin_id", "verifier"],
+        "properties": {
+          "pin_id": { "type": "string" },
+          "constraint": { "type": "string" },
+          "verifier": {
+            "type": "object",
+            "required": ["kind"],
+            "oneOf": [
+              {
+                "properties": {
+                  "kind": { "const": "npm-major" },
+                  "package": { "type": "string" },
+                  "major": { "type": "integer" }
+                },
+                "required": ["kind", "package", "major"]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "acceptance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text"],
+        "properties": {
+          "id": { "type": "string" },
+          "text": { "type": "string" },
+          "command": { "type": "string", "description": "Run from the head worktree with protected paths restored from base." }
+        }
+      }
+    },
+    "require_pull_log": {
+      "type": "boolean",
+      "description": "When true, a missing or incomplete pull log makes the verdict INCONCLUSIVE."
+    }
+  }
+}
