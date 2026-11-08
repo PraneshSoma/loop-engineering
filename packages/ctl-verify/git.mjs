@@ -24,4 +24,10 @@ export const listFiles = (repo, rev) => git(repo, ["ls-tree", "-r", "--name-only
 export const changedFiles = (repo, base, head) =>
   git(repo, ["diff", "--name-only", "--no-renames", base, head]).split("\n").filter(Boolean);
 
-export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+// True only when `ancestor` is a commit in `rev`'s history. Unknown commits are not ancestors.
+export const isAncestor = (repo, ancestor, rev) =>
+  typeof ancestor === "string" &&
+  /^[0-9a-f]{7,64}$/.test(ancestor) &&
+  spawnSync("git", ["merge-base", "--is-ancestor", ancestor, rev], { cwd: repo }).status === 0;
+
+export const sha256 =(data) => createHash("sha256").update(data).digest("hex");

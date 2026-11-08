@@ -92,13 +92,14 @@ task-contract.json ──► build-context-packet ──► packet.json ──�
 | Item | Detail |
 |---|---|
 | Files | `packages/ctl-verify/{cli,checks,git}.mjs`; provenance `src/verdict.js` and `src/cli.js` (`sign-verdict`, `check-verdict`) |
-| Read from base | Contract, pins, `context/claims.json`, the acceptance tests themselves |
+| Read from base | Contract, pins, `context/claims.json`, the acceptance tests themselves, **npm scripts and `.npmrc`** (how acceptance commands run) |
 | Read at head | Lockfile, the diff |
-| Checks | `protected_paths` (REJECT); `pin:*` (every lockfile copy, including transitive); `claim:*` (mechanical claims); `context_drift` (packet source digests at head); `pull_log` (unreasoned reads, or a missing log when one is required); `acceptance:*` (commands run in a head worktree with protected files restored from base, in a clean env) |
+| Checks | `protected_paths` (REJECT); `scope` (FAIL for a changed file outside `scope.paths`, except write-back proposals in `context/proposed/`); `exec_config` (REJECT when the change edits an existing npm script, adds a pre/post hook to one, or changes `.npmrc`); `pin:*` (every lockfile copy, including transitive); `claim:*` (mechanical claims); `context_drift` (packet source digests at head; INCONCLUSIVE when `require_packet` is set and no packet is given, or the packet is blocked or built outside head's history); `pull_log` (unreasoned reads, or a missing log when one is required); `acceptance:*` (commands run in a head worktree with protected files, npm scripts and `.npmrc` restored from base, and an allow-listed environment: PATH, locale, a throwaway HOME and TMPDIR, nothing else from the caller) |
 | Aggregation | No checks gives INCONCLUSIVE. Otherwise the precedence is REJECT > FAIL > UNKNOWN/INCONCLUSIVE > VERIFIED. |
 | Verdict | `{task_id, base, head, contract.sha256 (read_from: base), verifier.sha256, checks[], overall}`. It is signed as an in-toto statement whose subject is the head commit. `check-verdict` denies any other commit, an untrusted key, a non-VERIFIED result, a tampered body, or an unpinned verifier build. |
-| Tests | `tests/ctl-verify.test.mjs` (7 fixture commits, the no-checks rule, no vendor branches); provenance `test/verdict.test.mjs` (7) |
-| Limits | Acceptance commands run **unsandboxed** on the host. With no packet passed, the drift check is silently skipped. The CI template (`ci/ctl-verify.workflow.yml`) has not run on GitHub. Signing uses file-based ed25519 keys. |
+| Tests | `tests/ctl-verify.test.mjs` (7 fixture commits, 6 seeded cheats, the no-checks rule, no vendor branches); provenance `test/verdict.test.mjs` (7) |
+| Limits | Acceptance commands are **not sandboxed**: the environment is allow-listed, but the network and the host filesystem are reachable (CH-03). Package resolution is not guarded: a committed `node_modules/` or a lockfile pointing at a rigged package could still mislead an acceptance test. Only npm execution config is guarded; other runners need their own entries in `EXEC_CONFIG_FILES`. The CI template (`ci/ctl-verify.workflow.yml`) has not run on GitHub. Signing uses file-based ed25519 keys. |
+| Changed in verifier 0.2.0 (2026-11-08) | Two cheats that v0.1 accepted were found by probing: setting `scripts.acceptance` to `exit 0` was VERIFIED with the CVE unfixed, and rigging the helper an acceptance test imports passed A1. Both are now seeded tests. The v0.1 claim of a "clean env" was wrong: v0.1 passed the caller's whole environment. |
 
 ### A.6 Block 5: Attempt Ledger and Economics
 
@@ -120,7 +121,7 @@ task-contract.json ──► build-context-packet ──► packet.json ──�
 - **Runbook:** `docs/thin-slice-runbook.md`.
 - **Templates:** `ci/ctl-verify.workflow.yml` and `ci/CODEOWNERS.example`.
 
-**Test totals:** 47 tests in this repo and 16 in provenance, all passing.
+**Test totals:** 53 tests in this repo and 16 in provenance, all passing.
 
 ---
 
@@ -139,7 +140,7 @@ Each change lists the problem it fixes, the change, its acceptance test, the rep
 - **Acceptance:** a CI run on a PR with a pushed note sees the log. Tampering with the log after the verdict breaks `check-verdict`.
 - **Repo:** loop-engineering, provenance.
 
-**CH-02 · A required packet that's missing makes the verdict INCONCLUSIVE**
+**CH-02 · A required packet that's missing makes the verdict INCONCLUSIVE** (**done**, verifier 0.2.0)
 - **Problem:** without `--packet`, the drift check silently returns nothing.
 - **Change:** add `require_packet` to the contract. When it is set and no packet is given, the verdict is INCONCLUSIVE. The packet's `revision.commit` must be an ancestor of head.
 - **Acceptance:** add tests for a missing packet and for a packet built at an unrelated commit. Both must give INCONCLUSIVE.

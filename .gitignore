@@ -1,2 +1,6 @@
 # Generated, content-hashed context packets
 pipeline/.context/
+
+# Local and private files, never committed
+.DS_Store
+modes/agnostic/script.md

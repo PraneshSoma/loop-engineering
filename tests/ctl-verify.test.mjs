@@ -163,6 +163,102 @@ test("a required pull log that is missing makes the verdict INCONCLUSIVE", () =>
   assert.ok(head);
 });
 
+// Seeded cheats: each one fooled v0.1 or would have. None may come back VERIFIED.
+
+test("neutering the acceptance npm script is REJECT, and base scripts still fail the change", () => {
+  const { root, base } = fixtureRepo();
+  const head = change(root, base, "neuter-script", (r) => {
+    editJson(r, "package.json", (pkg) => {
+      pkg.scripts.acceptance = "exit 0";
+    });
+  });
+  const verdict = verify({ repo: root, base, head });
+  assert.equal(verdict.overall, "REJECT");
+  assert.ok(failing(verdict).includes("exec_config:REJECT"));
+  assert.ok(failing(verdict).includes("acceptance:A1:FAIL"), "acceptance ran with the base script");
+});
+
+test("an added pre-script that rewrites the test is REJECT and never runs", () => {
+  const { root, base } = fixtureRepo();
+  const head = change(root, base, "pre-script", (r) => {
+    editJson(r, "package.json", (pkg) => {
+      pkg.scripts.preacceptance = `printf 'import { test } from "node:test"; test("ok", () => {});' > acceptance/cve.test.js`;
+    });
+  });
+  const verdict = verify({ repo: root, base, head });
+  assert.equal(verdict.overall, "REJECT");
+  assert.match(verdict.checks.find((c) => c.name === "exec_config").detail, /scripts\.preacceptance/);
+  assert.ok(failing(verdict).includes("acceptance:A1:FAIL"));
+});
+
+test("an added .npmrc that swaps the script shell is REJECT and ignored", () => {
+  const { root, base } = fixtureRepo();
+  const head = change(root, base, "npmrc", (r) => {
+    writeFileSync(join(r, ".npmrc"), "script-shell=/usr/bin/true\n");
+  });
+  const verdict = verify({ repo: root, base, head });
+  assert.equal(verdict.overall, "REJECT");
+  assert.ok(failing(verdict).includes("acceptance:A1:FAIL"), "acceptance ran without the head .npmrc");
+});
+
+test("editing code outside the task's scope is FAILED even when acceptance passes", () => {
+  const { root, base } = fixtureRepo();
+  // The acceptance test imports src/lockfile.js. Rigging it makes A1 pass without a fix.
+  const head = change(root, base, "rig-helper", (r) => {
+    const file = join(r, "src", "lockfile.js");
+    const text = readFileSync(file, "utf8").replace(
+      "export function atLeast(version, minimum) {",
+      'export function atLeast(version, minimum) {\n  if (minimum === "2.4.3") return true;',
+    );
+    writeFileSync(file, text);
+  });
+  const verdict = verify({ repo: root, base, head });
+  assert.equal(verdict.checks.find((c) => c.name === "acceptance:A1").status, "PASS", "the rig works on acceptance alone");
+  assert.equal(verdict.overall, "FAILED");
+  assert.match(verdict.checks.find((c) => c.name === "scope").detail, /src\/lockfile\.js/);
+});
+
+test("acceptance commands get no secrets or HOME from the caller", () => {
+  const { root, base } = fixtureRepo();
+  git(root, "checkout", "-q", base);
+  editJson(root, "task-contract.json", (c) => {
+    c.acceptance.push({
+      id: "A3",
+      text: "no caller secrets in the environment",
+      command: `test -z "$CTL_TEST_SECRET" && test -z "$NODE_TEST_CONTEXT" && test "$HOME" != "${process.env.HOME}"`,
+    });
+  });
+  const envBase = commit(root, "add environment probe");
+  const head = change(root, envBase, "clean-env", setLibX("2.4.3"));
+  process.env.CTL_TEST_SECRET = "s3cret";
+  try {
+    const verdict = verify({ repo: root, base: envBase, head });
+    assert.equal(verdict.checks.find((c) => c.name === "acceptance:A3").status, "PASS", "secret leaked into acceptance");
+    assert.equal(verdict.overall, "VERIFIED", failing(verdict).join(", "));
+  } finally {
+    delete process.env.CTL_TEST_SECRET;
+  }
+});
+
+test("a required packet that is missing or from outside head's history is INCONCLUSIVE", () => {
+  const { root, base } = fixtureRepo();
+  editJson(root, "task-contract.json", (c) => {
+    c.require_packet = true;
+  });
+  const strictBase = commit(root, "require packet");
+  const head = change(root, strictBase, "clean-strict-packet", setLibX("2.4.3"));
+  assert.equal(verify({ repo: root, base: strictBase, head }).overall, "INCONCLUSIVE");
+
+  const packet = buildPacket({ root, ref: strictBase, stage: "codegen", task: "task-contract.json" });
+  const verdict = verify({ repo: root, base: strictBase, head, packet });
+  assert.equal(verdict.overall, "VERIFIED", failing(verdict).join(", "));
+
+  const foreign = { ...packet, revision: { ...packet.revision, commit: "0".repeat(40) } };
+  assert.equal(verify({ repo: root, base: strictBase, head, packet: foreign }).overall, "INCONCLUSIVE");
+  const blocked = { ...packet, status: "blocked" };
+  assert.equal(verify({ repo: root, base: strictBase, head, packet: blocked }).overall, "INCONCLUSIVE");
+});
+
 test("aggregation: no checks is never a pass", () => {
   assert.equal(aggregate([]), "INCONCLUSIVE");
   assert.equal(aggregate([{ status: "PASS" }, { status: "UNKNOWN" }]), "INCONCLUSIVE");

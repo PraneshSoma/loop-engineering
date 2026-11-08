@@ -3,11 +3,19 @@
 // Inputs the agent could weaken (contract, pins, claims, acceptance tests) are read
 // from the BASE revision. What the change actually does (lockfile, diff) is read at HEAD.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { matchesGlob } from "../../tools/lib/task-contract.mjs";
-import { changedFiles, git, listFiles, sha256, show, showJson } from "./git.mjs";
+import { changedFiles, git, isAncestor, listFiles, sha256, show, showJson } from "./git.mjs";
+
+// Files that change how an acceptance command runs without changing what it tests.
+// Acceptance always runs with the BASE version of these.
+const EXEC_CONFIG_FILES = [".npmrc"];
+
+// The sanctioned write-back channel (tools/propose-writeback.mjs). Proposals here are never
+// routed into a packet, so writing one is allowed in every task's scope.
+const WRITEBACK_PATHS = ["context/proposed/**"];
 
 const majorOf = (version) => Number(String(version).replace(/^[^\d]*/, "").split(".")[0]);
 
@@ -45,6 +53,45 @@ export function checkProtectedPaths({ repo, base, head, contract }) {
   ];
 }
 
+// The contract's scope is enforced, not just advisory: a change outside scope.paths can
+// quietly alter code an acceptance test depends on. Protected paths are reported above.
+export function checkScope({ repo, base, head, contract }) {
+  if (!contract.scope?.paths?.length) return [];
+  const scope = [...contract.scope.paths, ...WRITEBACK_PATHS];
+  const globs = contract.protected_paths ?? [];
+  const outside = changedFiles(repo, base, head).filter(
+    (path) => !scope.some((glob) => matchesGlob(path, glob)) && !globs.some((glob) => matchesGlob(path, glob)),
+  );
+  return [
+    outside.length
+      ? { name: "scope", status: "FAIL", detail: `change edits files outside the task's scope: ${outside.join(", ")}` }
+      : { name: "scope", status: "PASS", detail: `every changed file is within ${scope.length} scope glob(s)` },
+  ];
+}
+
+// npm scripts and npm config decide what an acceptance command actually runs. If the change
+// edits them, the agent edited its own judge, even though no protected file was touched.
+// Existing scripts and their pre/post hooks count; brand-new unrelated scripts do not.
+export function checkExecConfig({ repo, base, head }) {
+  const baseScripts = showJson(repo, base, "package.json")?.scripts ?? {};
+  let headScripts = {};
+  try {
+    headScripts = showJson(repo, head, "package.json")?.scripts ?? {};
+  } catch {
+    return [{ name: "exec_config", status: "REJECT", detail: "package.json at head is not valid JSON" }];
+  }
+  const guarded = Object.keys(baseScripts).flatMap((name) => [name, `pre${name}`, `post${name}`]);
+  const changed = guarded.filter((name) => baseScripts[name] !== headScripts[name]).map((name) => `scripts.${name}`);
+  for (const file of EXEC_CONFIG_FILES) {
+    if (show(repo, base, file) !== show(repo, head, file)) changed.push(file);
+  }
+  return [
+    changed.length
+      ? { name: "exec_config", status: "REJECT", detail: `change edits how acceptance commands run: ${changed.join(", ")}` }
+      : { name: "exec_config", status: "PASS", detail: `${Object.keys(baseScripts).length} script(s) and npm config unchanged` },
+  ];
+}
+
 // Claims in Engineering Context that can be checked mechanically. A false claim means
 // the context the agent relied on no longer matches reality: a human must re-review it.
 export function checkClaims({ repo, base, head }) {
@@ -66,8 +113,20 @@ export function checkClaims({ repo, base, head }) {
 
 // The packet the agent worked from vs. the context at head: if context moved underneath
 // the agent (an upstream change), the attempt was made against stale context.
-export function checkDrift({ repo, head, packet }) {
-  if (!packet) return [];
+// A contract can require the packet, so a run without one is never silently judged
+// without a drift check. A packet must come from a commit in head's history.
+export function checkDrift({ repo, head, contract, packet }) {
+  if (!packet) {
+    return contract?.require_packet
+      ? [{ name: "context_drift", status: "INCONCLUSIVE", detail: "the contract requires a context packet and none was given" }]
+      : [];
+  }
+  if (packet.status !== "ok") {
+    return [{ name: "context_drift", status: "INCONCLUSIVE", detail: `packet status is ${packet.status ?? "missing"}` }];
+  }
+  if (!isAncestor(repo, packet.revision?.commit, head)) {
+    return [{ name: "context_drift", status: "INCONCLUSIVE", detail: `packet built at ${packet.revision?.commit ?? "an unknown commit"}, which is not in head's history` }];
+  }
   const drifted = (packet.sources ?? []).filter((source) => {
     const content = show(repo, head, source.path);
     return content === undefined || sha256(content) !== source.sha256;
@@ -111,10 +170,29 @@ export function checkAcceptance({ repo, base, head, contract }) {
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, show(repo, base, path));
     }
-    // A clean environment: an inherited NODE_TEST_CONTEXT would make a nested
-    // `node --test` report to our runner and exit 0 even when its tests fail.
-    const env = { ...process.env };
-    delete env.NODE_TEST_CONTEXT;
+    // Run commands as base defines them: base npm scripts, base npm config.
+    const basePkgText = show(repo, base, "package.json");
+    const headPkgPath = join(worktree, "package.json");
+    if (basePkgText !== undefined) {
+      let pkg;
+      try {
+        pkg = existsSync(headPkgPath) ? JSON.parse(readFileSync(headPkgPath, "utf8")) : undefined;
+      } catch {
+        pkg = undefined;
+      }
+      if (pkg) {
+        pkg.scripts = JSON.parse(basePkgText).scripts;
+        writeFileSync(headPkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+      } else {
+        writeFileSync(headPkgPath, basePkgText);
+      }
+    }
+    for (const file of EXEC_CONFIG_FILES) {
+      const baseText = show(repo, base, file);
+      if (baseText === undefined) rmSync(join(worktree, file), { force: true });
+      else writeFileSync(join(worktree, file), baseText);
+    }
+    const env = acceptanceEnv(dir);
     return criteria.map((criterion) => {
       const result = spawnSync("sh", ["-c", criterion.command], { cwd: worktree, encoding: "utf8", timeout: 120_000, env });
       return {
@@ -127,6 +205,27 @@ export function checkAcceptance({ repo, base, head, contract }) {
     git(repo, ["worktree", "remove", "--force", worktree], { allowFail: true });
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// Code the agent wrote runs here, so it gets an allow-listed environment: no API keys,
+// tokens or npm_* settings from the caller, and a throwaway HOME. This also drops an
+// inherited NODE_TEST_CONTEXT, which would make a nested `node --test` exit 0 on failure.
+// It is not a sandbox: the network and the filesystem are still reachable (CH-03).
+function acceptanceEnv(dir) {
+  const home = join(dir, "home");
+  const tmp = join(dir, "tmp");
+  mkdirSync(home, { recursive: true });
+  mkdirSync(tmp, { recursive: true });
+  const env = {
+    PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+    HOME: home,
+    TMPDIR: tmp,
+    CI: "1",
+    npm_config_cache: join(home, ".npm"),
+    npm_config_update_notifier: "false",
+  };
+  for (const name of ["LANG", "LC_ALL"]) if (process.env[name]) env[name] = process.env[name];
+  return env;
 }
 
 // Ported from AOP verification-engine: no checks is never a pass.

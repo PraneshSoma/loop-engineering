@@ -39,6 +39,9 @@ export function validateTaskContract(contract) {
       errors.push(`acceptance[${index}] needs id and text`);
     }
   }
+  for (const flag of ["require_pull_log", "require_packet"]) {
+    if (contract[flag] !== undefined && typeof contract[flag] !== "boolean") errors.push(`${flag} must be a boolean`);
+  }
   return errors;
 }
 

@@ -16,13 +16,15 @@ import {
   checkAcceptance,
   checkClaims,
   checkDrift,
+  checkExecConfig,
   checkPins,
   checkProtectedPaths,
   checkPulls,
+  checkScope,
 } from "./checks.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERIFIER_VERSION = "0.1.0";
+export const VERIFIER_VERSION = "0.2.0";
 
 function parseArgs(argv) {
   const args = { contract: "task-contract.json" };
@@ -66,6 +68,8 @@ export function verify({ repo, base, head, contractPath = "task-contract.json", 
   const ctx = { repo, base: baseCommit, head: headCommit, contract, packet, pulls };
   const checks = [
     ...checkProtectedPaths(ctx),
+    ...checkScope(ctx),
+    ...checkExecConfig(ctx),
     ...checkPins(ctx),
     ...checkClaims(ctx),
     ...checkDrift(ctx),

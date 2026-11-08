@@ -15,7 +15,12 @@
     "goal": { "type": "string", "minLength": 1 },
     "scope": {
       "type": "object",
+      "description": "Enforced by ctl-verify: a change to a file outside scope.paths (and not protected) FAILs the 'scope' check.",
       "properties": { "paths": { "type": "array", "items": { "type": "string" } } }
+    },
+    "require_packet": {
+      "type": "boolean",
+      "description": "When true, judging a change without a context packet, or with a packet built outside head's history, makes the verdict INCONCLUSIVE."
     },
     "protected_paths": {
       "description": "Globs the change must not touch: tests, acceptance checks, context, hook and CI config.",
@@ -55,7 +60,7 @@
         "properties": {
           "id": { "type": "string" },
           "text": { "type": "string" },
-          "command": { "type": "string", "description": "Run from the head worktree with protected paths restored from base." }
+          "command": { "type": "string", "description": "Run from the head worktree with protected paths, npm scripts and .npmrc restored from base, in an allow-listed environment." }
         }
       }
     },
