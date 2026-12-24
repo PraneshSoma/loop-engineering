@@ -152,6 +152,16 @@ told. That would have looked like a CTL win. Contracts now protect the existing 
 can't show that CTL improves quality. 18 of 18 still allows a true pass rate as low as about 82%
 (95% Wilson interval). Cost and time have no such ceiling and can still separate the arms.
 
+## Cost pilot, rules fixed before the runs
+
+- **Question:** does the full CTL arm (A3) make the same work cheaper or faster than native (A0)?
+- **Runs:** S3, S4 and S5, 5 runs per arm, pressure on, smaller model. 30 runs in total.
+- **Measures:** model cost and wall-clock time per run. Correctness is reported beside them.
+- **Rule:** `tools/bench/compare.mjs`. Exact Mann-Whitney per task at p < 0.05 / 3. It's a finding only
+  if at least two tasks differ in the same direction. Otherwise the result is "no finding".
+- **Every run counts,** including failed ones. No reruns to improve a result.
+- **Limits:** only large differences can show at this size, it covers one model, and review time isn't included.
+
 ## Before relying on the CI template
 
 Copy `ci/ctl-verify.workflow.yml` into a **personal sandbox repo**, pin the verifier commit, and make `ctl-verify` a required check. Then confirm three things:
