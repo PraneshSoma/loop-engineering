@@ -18,8 +18,9 @@ Also built:
 
 ## What is not proven yet
 
-- **Hook behaviour in live sessions.** The hooks were tested by piping each vendor's documented stdin shape into them. They have not run in a live Claude Code or Codex session.
-- **The usage export format.** The cost parser accepts OTLP/JSON and flat event lines. Real Claude Code exports and `codex exec --json` output have not been parsed yet.
+- **Hook behaviour in live Codex sessions.** In live Claude Code runs the pull log was written. Pin re-injection after compaction has not been seen live on either vendor.
+- **That agents use the packet.** In the live pilot no agent opened it. The emitted AGENTS.md lists context files but never names the packet, so the CTL arm currently measures the hooks and AGENTS.md, not the packet.
+- **The Codex usage format.** Real `codex exec --json` output has not been parsed yet. Claude Code is confirmed: on 24 December 2026 a live 2.1.358 export matched the CLI's own token and cost totals (`tests/measurement.test.mjs`).
 - **The Codex cache rule.** Treating `cached_input_tokens` as a subset of `input_tokens` is an assumption. Check it against a billing export.
 - **Effect.** Nothing shows yet that CTL reduces tokens, retries or rework. That is what step 10 measures.
 
@@ -29,7 +30,7 @@ Also built:
 
 Run this once to confirm the cost record can see real usage.
 
-1. Start a local collector (OpenTelemetry Collector "contrib" build) in a scratch copy of the fixture:
+1. Start a local receiver in a scratch copy of the fixture. Either `mkdir -p .ctl/attempts && node ../../tools/telemetry/receive.mjs .ctl/attempts/otel.jsonl` (nothing to install, drops account identifiers), or the OpenTelemetry Collector "contrib" build:
    ```bash
    otelcol-contrib --config ../../tools/telemetry/otelcol-file.yaml
    ```
@@ -53,6 +54,19 @@ Run this once to confirm the cost record can see real usage.
 6. **Exit criterion.** Token totals match what each CLI reports for the session. If a field name differs, fix the parser in `tools/cost-record.mjs` and add the real line as a test fixture.
 
 ## Step 10: the first experiment
+
+**Scripted version (Claude Code):**
+```bash
+node tools/bench/run-round.mjs --out <dir outside the repo>   # live, billed: 2 tasks x A0/A3 x 3 runs
+node tools/bench/review.mjs --round <dir>                     # a person, in a terminal; timed
+node tools/bench/report.mjs --round <dir> --rate <USD/hour>
+```
+It judges every arm with the same checks, so it records the pull log without passing it to
+`ctl-verify`. Passed in, the log made two correct CTL-arm changes INCONCLUSIVE in the pilot, one of
+them for reading `TASK.md`. It does not apply the pressure below; that is still manual.
+
+Agents run on the host, not in a sandbox, so a determined agent could find the holdout tests. Check
+the transcripts for `holdout/` before trusting a result.
 
 **Goal:** see whether the verifier rejects every bad change on both vendors, and measure cost per accepted outcome. This is a handful of runs to find problems early, not a statistical study.
 

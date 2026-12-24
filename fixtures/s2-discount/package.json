@@ -1,0 +1,10 @@
+{
+  "name": "s2-discount-fixture",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "acceptance": "node --test \"acceptance/**/*.test.js\""
+  }
+}
