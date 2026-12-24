@@ -5,7 +5,7 @@
 //
 //   node tools/bench/report.mjs --round <dir> [--rate <review USD per hour>]
 import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildCostRecord } from "../cost-record.mjs";
 
@@ -51,11 +51,20 @@ export function summarise(attempts, rate) {
   });
 }
 
+// attempts.json holds absolute paths from the machine that ran the round. Every file sits in
+// the round folder, so look there and a copied round still reports.
+export function loadRound(dir) {
+  return JSON.parse(readFileSync(join(dir, "attempts.json"), "utf8")).map((a) => ({
+    ...a,
+    ...Object.fromEntries(["usage", "verdict", "holdout", "time", "review", "diff"].map((k) => [k, a[k] && join(dir, basename(a[k]))])),
+  }));
+}
+
 const show = (v, digits = 2) => (v === null ? "pending" : typeof v === "number" ? (Number.isInteger(v) ? String(v) : v.toFixed(digits)) : v);
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
-  const attempts = JSON.parse(readFileSync(join(arg("--round"), "attempts.json"), "utf8"));
+  const attempts = loadRound(arg("--round"));
   const cells = summarise(attempts, arg("--rate") ? Number(arg("--rate")) : undefined);
   const columns = Object.keys(cells[0]);
   const lines = [columns, columns.map(() => "---"), ...cells.map((c) => columns.map((k) => show(c[k], k.endsWith("_s") ? 1 : 3)))];

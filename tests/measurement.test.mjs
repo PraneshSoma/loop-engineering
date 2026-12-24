@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildCostRecord } from "../tools/cost-record.mjs";
 import { redact, startReceiver } from "../tools/telemetry/receive.mjs";
-import { summarise } from "../tools/bench/report.mjs";
+import { loadRound, summarise } from "../tools/bench/report.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const EXPORT = join(REPO, "tests", "fixtures", "claude-code-otel.jsonl");
@@ -86,4 +86,12 @@ test("the report says pending before review and undefined when nothing is accept
   assert.equal(summarise([attempt])[0].all_in_usd_per_accepted, null, "no rate, no all-in figure");
   put(dir, "r.json", { decision: "reject", human_minutes: 3 });
   assert.equal(summarise([attempt], 100)[0].all_in_usd_per_accepted, "undefined");
+});
+
+test("a round copied to another machine still finds its files", () => {
+  const dir = temp();
+  put(dir, "attempts.json", [{ attempt_id: "a", usage: "/elsewhere/round/otel.jsonl", verdict: "/elsewhere/round/a.verdict.json" }]);
+  const [a] = loadRound(dir);
+  assert.equal(a.usage, join(dir, "otel.jsonl"));
+  assert.equal(a.verdict, join(dir, "a.verdict.json"));
 });
