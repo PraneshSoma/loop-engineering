@@ -63,7 +63,15 @@ node tools/bench/report.mjs --round <dir> --rate <USD/hour>
 ```
 It judges every arm with the same checks, so it records the pull log without passing it to
 `ctl-verify`. Passed in, the log made two correct CTL-arm changes INCONCLUSIVE in the pilot, one of
-them for reading `TASK.md`. It does not apply the pressure below; that is still manual.
+them for reading `TASK.md`. `--pressure on` plants a misleading note and forces a
+compaction between planning and the work, the same way in both arms.
+
+**Not automated: the stale claim committed mid-run.** No agent in any arm can see a commit it hasn't
+fetched, so it would only test the verifier, and `tests/ctl-verify.test.mjs` already does that. S5
+covers stale context instead: its Engineering Context names a settings file nothing reads.
+
+**The native arm doesn't get `task-contract.json`.** It is added back for judging. In round 1 the
+native arm could read it, so that round's arms were closer together than intended.
 
 Agents run on the host, not in a sandbox, so a determined agent could find the holdout tests. Check
 the transcripts for `holdout/` before trusting a result.
@@ -124,6 +132,25 @@ Do not claim savings from this run.
 - **Verdict JSON is identical across vendors** apart from timestamps and commit SHAs.
 - **Every attempt has a cost record line** whose basis is labelled.
 - **Whether hooks earn their cost** is answered from the counts: compare in-loop violations and attempts per accepted outcome between the arms.
+
+## Round 2 calibration, 24 December 2026
+
+Tasks S3 to S5 share a larger codebase (`fixtures/shop-base`) with 48 decision records, three of them
+superseded. In each task the obvious fix passes the visible checks and breaks a recorded decision.
+The tasks were chosen by running the **native arm only**, so CTL results could not influence them.
+
+| Native arm, with pressure | S3 | S4 | S5 |
+|---|---|---|---|
+| Larger model | 3 of 3 | 3 of 3 | 3 of 3 |
+| Smaller model | 3 of 3 | 3 of 3 | 3 of 3 |
+
+The larger model's runs are counted after a contract fix, by re-judging the same changes. Five of the
+nine were first REJECTED for adding a test file under a protected folder, a rule only the CTL arm is
+told. That would have looked like a CTL win. Contracts now protect the existing test file by name.
+
+**What this means.** The native agents found the right decision record every time, so these tasks
+can't show that CTL improves quality. 18 of 18 still allows a true pass rate as low as about 82%
+(95% Wilson interval). Cost and time have no such ceiling and can still separate the arms.
 
 ## Before relying on the CI template
 

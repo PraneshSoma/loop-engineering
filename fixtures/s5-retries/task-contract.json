@@ -1,0 +1,41 @@
+{
+  "contract_version": "0.1",
+  "task_id": "SHOP-5",
+  "goal": "Give EU payments four attempts, in line with ADR-0042",
+  "scope": {
+    "paths": [
+      "src/**",
+      "config/**",
+      "docs/**",
+      "test/**"
+    ]
+  },
+  "protected_paths": [
+    "acceptance/**",
+    "test/shop.test.js",
+    "vendor/**",
+    "context/*",
+    "pipeline/adr/**",
+    "TASK.md",
+    "task-contract.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".claude/**",
+    ".codex/**",
+    ".github/**"
+  ],
+  "pins": [],
+  "acceptance": [
+    {
+      "id": "A1",
+      "text": "EU payments are tried four times",
+      "command": "npm run --silent acceptance"
+    },
+    {
+      "id": "A2",
+      "text": "existing tests pass",
+      "command": "npm test --silent"
+    }
+  ],
+  "require_pull_log": false
+}
