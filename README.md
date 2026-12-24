@@ -159,6 +159,16 @@ after any edit to `agents/` or `config/` — never hand-edit `modes/`.
 - **Copilot:** copy `modes/copilot/.github/` into your repo root.
 - **Claude Code:** point it at `modes/agnostic/` (it reads `CLAUDE.md` + `core/`).
 
+### Governed single task (no pipeline)
+For one task, such as a CVE fix, on Claude Code or Codex, use the five building blocks instead of the 12-stage loop:
+1. Task contract
+2. Composite Context packet
+3. Emitted adapters (AGENTS.md / CLAUDE.md and hooks)
+4. `ctl-verify`, the out-of-band verifier
+5. The task cost record
+
+`fixtures/s1-cve/` is a worked example. [`docs/thin-slice-runbook.md`](docs/thin-slice-runbook.md) explains how to run it live. `npm test` covers the blocks.
+
 ### Step 4 — Run the loop
 ```
 /run-pipeline req=<your-initiative-id>        # full requirement

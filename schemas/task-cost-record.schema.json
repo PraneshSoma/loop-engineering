@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://commerce-trust-labs.github.io/schemas/task-cost-record/0.1",
+  "title": "Task Cost Record",
+  "description": "The cost of every attempt at one task, joined to the verifier's verdict. Written by tools/cost-record.mjs from vendor usage data, never by an agent. Every amount carries a basis.",
+  "type": "object",
+  "required": ["record_version", "task_id", "attempts", "totals", "accepted_outcomes", "cost_per_accepted_outcome"],
+  "$defs": {
+    "basis": { "enum": ["measured", "allocated", "estimated", "unknown"] },
+    "tokens": {
+      "type": "object",
+      "required": ["uncached_input", "cache_read", "cache_write", "output"],
+      "properties": {
+        "uncached_input": { "type": "integer" },
+        "cache_read": { "type": "integer" },
+        "cache_write": { "type": "integer" },
+        "output": { "type": "integer", "description": "Includes reasoning tokens." },
+        "reasoning": { "type": ["integer", "null"], "description": "Subset of output, when the vendor reports it." }
+      }
+    },
+    "money": {
+      "type": "object",
+      "required": ["amount", "basis"],
+      "properties": { "amount": { "type": ["number", "null"] }, "currency": { "const": "USD" }, "basis": { "$ref": "#/$defs/basis" } }
+    }
+  },
+  "properties": {
+    "record_version": { "const": "0.1" },
+    "task_id": { "type": "string" },
+    "price_table": { "type": ["string", "null"], "description": "Version/date of the rate card used, if any." },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["attempt_id", "vendor", "tokens", "usd", "accepted"],
+        "properties": {
+          "attempt_id": { "type": "string" },
+          "parent_attempt_id": { "type": ["string", "null"] },
+          "vendor": { "enum": ["claude-code", "codex"] },
+          "models": { "type": "array", "items": { "type": "string" } },
+          "tokens": { "$ref": "#/$defs/tokens" },
+          "usd": { "$ref": "#/$defs/money" },
+          "verdict": { "type": ["object", "null"] },
+          "accepted": { "type": "boolean", "description": "True only when the independent verdict is VERIFIED." }
+        }
+      }
+    },
+    "ctl_overhead": { "type": ["object", "null"] },
+    "totals": {
+      "type": "object",
+      "required": ["tokens", "usd", "unknown_share"],
+      "properties": {
+        "tokens": { "$ref": "#/$defs/tokens" },
+        "usd": { "type": "object" },
+        "unknown_share": { "type": "number", "description": "Share of attempts whose cost basis is unknown." }
+      }
+    },
+    "accepted_outcomes": { "type": "integer" },
+    "cost_per_accepted_outcome": {
+      "description": "Total cost of all attempts (failed ones included) divided by accepted outcomes. Null when there is nothing accepted or the unknown share is above the threshold.",
+      "type": ["object", "null"]
+    }
+  }
+}

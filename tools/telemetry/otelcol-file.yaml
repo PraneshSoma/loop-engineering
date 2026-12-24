@@ -1,0 +1,21 @@
+# Local OpenTelemetry Collector for the thin-slice experiment: receives Claude Code's
+# OTLP/HTTP logs and metrics and writes them as JSON lines for tools/cost-record.mjs.
+#   otelcol-contrib --config tools/telemetry/otelcol-file.yaml
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4318
+
+exporters:
+  file:
+    path: ./.ctl/attempts/otel.jsonl
+
+service:
+  pipelines:
+    logs:
+      receivers: [otlp]
+      exporters: [file]
+    metrics:
+      receivers: [otlp]
+      exporters: [file]

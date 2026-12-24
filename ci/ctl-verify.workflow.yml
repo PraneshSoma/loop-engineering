@@ -1,0 +1,56 @@
+# Template: copy to .github/workflows/ctl-verify.yml in the repo being governed,
+# then make "ctl-verify" a required status check in a ruleset (source: this workflow).
+#
+# Why it can be trusted:
+# - The verifier is checked out from a PINNED commit of loop-engineering, never from
+#   the pull request, so an agent cannot edit the code that judges it.
+# - ctl-verify reads the task contract, pins and acceptance tests from the BASE commit.
+# - pull_request (not pull_request_target) and no secrets: the PR's code runs without credentials.
+# - It runs on merge_group too, so the commit that actually lands is the one judged.
+#
+# Not yet exercised on GitHub. Validate in a sandbox repo before relying on it.
+name: ctl-verify
+on:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  ctl-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the change (full history for base..head)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout the verifier at a pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: <owner>/loop-engineering
+          ref: <pinned-40-char-commit-sha>
+          path: .ctl-tools
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Judge base..head
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          node .ctl-tools/packages/ctl-verify/cli.mjs \
+            --repo "$GITHUB_WORKSPACE" --base "$BASE_SHA" --head "$HEAD_SHA" \
+            --contract task-contract.json --out verdict.json
+
+      - name: Keep the verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctl-verdict
+          path: verdict.json
