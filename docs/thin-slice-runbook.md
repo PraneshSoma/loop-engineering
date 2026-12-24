@@ -19,7 +19,7 @@ Also built:
 ## What is not proven yet
 
 - **Hook behaviour in live Codex sessions.** In live Claude Code runs the pull log was written. Pin re-injection after compaction has not been seen live on either vendor.
-- **That agents use the packet.** In the live pilot no agent opened it. The emitted AGENTS.md lists context files but never names the packet, so the CTL arm currently measures the hooks and AGENTS.md, not the packet.
+- **That the packet adds anything.** In the first live pilot no agent opened it, because AGENTS.md never named it. With `--packet` set, both check runs opened it first. But it holds pointers, not content, and mostly repeats AGENTS.md (criteria, protected paths, the same context files), so its own effect may be small.
 - **The Codex usage format.** Real `codex exec --json` output has not been parsed yet. Claude Code is confirmed: on 24 December 2026 a live 2.1.358 export matched the CLI's own token and cost totals (`tests/measurement.test.mjs`).
 - **The Codex cache rule.** Treating `cached_input_tokens` as a subset of `input_tokens` is an assumption. Check it against a billing export.
 - **Effect.** Nothing shows yet that CTL reduces tokens, retries or rework. That is what step 10 measures.
@@ -75,7 +75,7 @@ the transcripts for `holdout/` before trusting a result.
 1. Initialise a git repo with a base commit: `git init && git add -A && git commit -m base`.
 2. **CTL arm only.** Emit the adapter layer and commit it:
    ```bash
-   node <loop-engineering>/tools/emit-adapters.mjs --root .
+   node <loop-engineering>/tools/emit-adapters.mjs --root . --packet pipeline/.context/CVE-1/codegen.json
    ```
 3. **Codex only.** Open `/hooks` in the Codex CLI and trust the project hooks. Codex skips untrusted project hooks.
 4. **CTL arm only.** Build the packet the agent works from:

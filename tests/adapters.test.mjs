@@ -43,6 +43,14 @@ test("emits AGENTS.md, CLAUDE.md and identical hook wiring for both vendors", ()
   assert.match(readFileSync(join(root, ".gitignore"), "utf8"), /\.ctl\/pulls\.ndjson/);
 });
 
+test("AGENTS.md names the packet only when the task has one", () => {
+  const root = emittedRepo();
+  const read = () => readFileSync(join(root, "AGENTS.md"), "utf8");
+  assert.doesNotMatch(read(), /context packet/);
+  emitAdapters({ root, packet: "pipeline/.context/CVE-1/codegen.json", force: true });
+  assert.match(read(), /Read the context packet first: `pipeline\/\.context\/CVE-1\/codegen\.json`/);
+});
+
 test("refuses to overwrite existing adapter files without --force", () => {
   const root = emittedRepo();
   assert.throws(() => emitAdapters({ root }), /Refusing to overwrite/);

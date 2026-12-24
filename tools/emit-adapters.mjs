@@ -4,8 +4,9 @@
 //   .claude/settings.json and .codex/hooks.json   identical hook wiring for both vendors
 //   .ctl/hooks/*.mjs  pin re-injection, pull log, reason notes
 //
-//   node tools/emit-adapters.mjs --root <repo> [--contract task-contract.json] [--force]
+//   node tools/emit-adapters.mjs --root <repo> [--contract task-contract.json] [--packet <repo path>] [--force]
 //
+// --packet names the context packet in AGENTS.md. Leave it out when the task has no packet.
 // Run it before the task starts and commit the output. Every emitted file is a protected
 // path in the contract, so an agent change to any of them is rejected by ctl-verify.
 // Codex runs project hooks only after they are trusted (/hooks in the CLI).
@@ -23,6 +24,7 @@ function parseArgs(argv) {
     if (argv[i] === "--force") args.force = true;
     else if (argv[i] === "--root") args.root = argv[++i];
     else if (argv[i] === "--contract") args.contract = argv[++i];
+    else if (argv[i] === "--packet") args.packet = argv[++i];
     else throw new Error(`Unknown argument: ${argv[i]}`);
   }
   if (!args.root) throw new Error("--root <repo> is required");
@@ -40,7 +42,7 @@ function hookConfig(projectDirVar) {
   };
 }
 
-export function agentsMd(contract, packetSources = []) {
+export function agentsMd(contract, packetSources = [], packetPath = undefined) {
   return [
     `# ${contract.task_id}: ${contract.goal}`,
     "",
@@ -58,6 +60,7 @@ export function agentsMd(contract, packetSources = []) {
     ...(contract.protected_paths ?? []).map((p) => `- \`${p}\``),
     "",
     "## Context",
+    ...(packetPath ? [`Read the context packet first: \`${packetPath}\`. Load its \`sources\` in order and follow its \`load_policy\`.`] : []),
     "Start from the files below rather than searching the whole repository.",
     ...(packetSources.length ? packetSources.map((s) => `- \`${s}\``) : ["- `context/engineering-context.md`", "- `context/CONTEXT.md`"]),
     "",
@@ -67,14 +70,14 @@ export function agentsMd(contract, packetSources = []) {
   ].join("\n");
 }
 
-export function emitAdapters({ root, contract: contractRel = "task-contract.json", force = false }) {
+export function emitAdapters({ root, contract: contractRel = "task-contract.json", packet, force = false }) {
   const repo = resolve(root);
   const contract = JSON.parse(readFileSync(join(repo, contractRel), "utf8"));
   const errors = validateTaskContract(contract);
   if (errors.length) throw new Error(`Invalid task contract: ${errors.join("; ")}`);
 
   const outputs = {
-    "AGENTS.md": agentsMd(contract),
+    "AGENTS.md": agentsMd(contract, [], packet),
     "CLAUDE.md": "@AGENTS.md\n",
     ".claude/settings.json": `${JSON.stringify(hookConfig("${CLAUDE_PROJECT_DIR}"), null, 2)}\n`,
     // Codex runs hooks from the session's working directory; the scripts also read `cwd` from stdin.

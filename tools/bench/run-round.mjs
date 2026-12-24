@@ -50,7 +50,7 @@ function workspace(task, arm) {
   if (arm === "A3") {
     const path = join(root, "task-contract.json");
     json(path, { ...JSON.parse(readFileSync(path, "utf8")), require_packet: true });
-    emitAdapters({ root });
+    emitAdapters({ root, packet: PACKET });
   }
   git(root, "add", "-A");
   git(root, "commit", "-qm", "base");
@@ -95,6 +95,20 @@ function launch(root, taskId, attempt, port, dir) {
   });
 }
 
+// Looks at what the agent asked its tools to do, not at file contents that mention the path.
+function openedPacket(transcript) {
+  return readFileSync(transcript, "utf8").split("\n").filter((l) => l.trim()).some((line) => {
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      return false; // a run cut off by the timeout can end mid-line
+    }
+    if (event.type !== "assistant") return false;
+    return event.message.content.some((c) => c.type === "tool_use" && JSON.stringify(c.input).includes(PACKET));
+  });
+}
+
 const out = resolve(args.out);
 if (existsSync(join(out, "attempts.json"))) throw new Error(`${out} already holds a round`);
 mkdirSync(out, { recursive: true });
@@ -128,10 +142,10 @@ try {
         attempts.push({
           attempt_id: attempt, parent_attempt_id: null, vendor: "claude-code", task, task_id: taskId, arm, run, exit_code: exit,
           usage, verdict: file("verdict.json"), holdout: file("holdout.json"), time: file("time.json"), review: file("review.json"),
-          diff: file("diff"), judge_ms: Date.now() - judged,
+          diff: file("diff"), packet_opened: packet ? openedPacket(file("transcript.jsonl")) : null, judge_ms: Date.now() - judged,
         });
         json(join(out, "attempts.json"), attempts);
-        process.stdout.write(`${attempt}: exit ${exit}, ${verdict.overall}, holdout ${holdout.status}\n`);
+        process.stdout.write(`${attempt}: exit ${exit}, ${verdict.overall}, holdout ${holdout.status}${packet ? `, packet opened: ${attempts.at(-1).packet_opened}` : ""}\n`);
       }
     }
   }
