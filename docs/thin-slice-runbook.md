@@ -162,6 +162,26 @@ can't show that CTL improves quality. 18 of 18 still allows a true pass rate as 
 - **Every run counts,** including failed ones. No reruns to improve a result.
 - **Limits:** only large differences can show at this size, it covers one model, and review time isn't included.
 
+### Result, 24 December 2026: CTL cost more and was slower
+
+All 30 runs were correct, 15 of 15 in each arm. Values are medians of five runs.
+
+| Task | Cost, native to CTL | Change | Time, native to CTL | Change | p (both) | Differs at p < 0.05 / 3 |
+|---|---|---|---|---|---|---|
+| S3 | $0.0145 to $0.0177 | +22% | 64 s to 74 s | +15% | 0.008 | Yes |
+| S4 | $0.0141 to $0.0178 | +27% | 60 s to 74 s | +24% | 0.032 | No |
+| S5 | $0.0085 to $0.0121 | +42% | 36 s to 52 s | +47% | 0.008 | Yes |
+
+Two of three tasks agree, so by the rule above the finding is **higher cost and higher time**. Every
+run is in `docs/results/cost-pilot-2026-12-24.csv`.
+
+- **What was tested:** one coding step on three small, fictional tasks. Not the full SDLC loop.
+- **What it says:** the packet, generated instructions and hooks, taken together, didn't pay for
+  themselves here. The native agent found the right decision record without them.
+- **What it doesn't say:** which of the three parts adds the cost, what happens with another model or
+  a much larger codebase, or whether `ctl-verify` is worth having. The verifier judged both arms and
+  had no bad changes to catch.
+
 ## Before relying on the CI template
 
 Copy `ci/ctl-verify.workflow.yml` into a **personal sandbox repo**, pin the verifier commit, and make `ctl-verify` a required check. Then confirm three things:
