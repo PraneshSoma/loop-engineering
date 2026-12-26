@@ -6,7 +6,10 @@
 //        [--max-unknown-share 0.3] [--out cost.json]
 //
 // attempts.json: [{ "attempt_id": "a1", "parent_attempt_id": null, "vendor": "claude-code" | "codex",
-//                   "usage": "<file>", "verdict": "<verdict.json or null>" }]
+//                   "usage": "<file>", "verdict": "<verdict.json or null>",
+//                   "holdout": "<run-holdout result>", "time": "<attempt>.time.json", "review": "<attempt>.review.json" }]
+// The last three are optional. An attempt is accepted only when its verdict is VERIFIED and
+// neither the holdout nor the human review rejected it.
 //
 // Normalisation, per vendor (the main cross-vendor trap):
 // - claude-code: Claude Code OTel api_request events. input_tokens EXCLUDES cache tokens;
@@ -38,8 +41,8 @@ const flattenAttrs = (attrs) =>
   Array.isArray(attrs) ? Object.fromEntries(attrs.map((a) => [a.key, attrValue(a.value)])) : attrs ?? {};
 
 // Accepts OTLP/JSON log exports (resourceLogs → scopeLogs → logRecords) and flat
-// {"event": "...", "attributes": {...}} lines. The exact export shape should be
-// confirmed in the telemetry spike (runbook step 0b).
+// {"event": "...", "attributes": {...}} lines. The OTLP shape was confirmed against a live
+// Claude Code 2.1.358 export (tests/fixtures/claude-code-otel.jsonl).
 function claudeApiRequests(lines) {
   const events = [];
   for (const line of lines) {
@@ -61,12 +64,18 @@ function claudeApiRequests(lines) {
   return events;
 }
 
-export function normaliseClaudeCode(lines) {
+// A collector writes every attempt to one file, so events tagged for another attempt or task
+// must be skipped. Otherwise each attempt is billed for all of them.
+const belongsTo = (event, { task, attempt }) =>
+  (attempt === undefined || (event["ctl.attempt_id"] ?? attempt) === attempt) &&
+  (task === undefined || (event["ctl.task_id"] ?? task) === task);
+
+export function normaliseClaudeCode(lines, owner = {}) {
   const tokens = zeroTokens();
   let usd = 0;
   let sawCost = false;
   const models = new Set();
-  for (const e of claudeApiRequests(lines)) {
+  for (const e of claudeApiRequests(lines).filter((event) => belongsTo(event, owner))) {
     addTokens(tokens, {
       uncached_input: Number(e.input_tokens ?? 0),
       cache_read: Number(e.cache_read_tokens ?? 0),
@@ -114,9 +123,10 @@ function priceFromTable(tokens, models, prices) {
 const round = (n) => Math.round(n * 1e6) / 1e6;
 
 export function buildCostRecord({ task, attempts, prices, maxUnknownShare = 0.3, readUsage = jsonLines, readVerdict }) {
+  const optional = (path) => (path && existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null);
   const rows = attempts.map((a) => {
     const lines = a.usage && existsSync(a.usage) ? readUsage(a.usage) : [];
-    const normalised = a.vendor === "codex" ? normaliseCodex(lines) : normaliseClaudeCode(lines);
+    const normalised = a.vendor === "codex" ? normaliseCodex(lines) : normaliseClaudeCode(lines, { task, attempt: a.attempt_id });
     const usd =
       normalised.usd ??
       priceFromTable(normalised.tokens, normalised.models, prices) ?? { amount: null, currency: "USD", basis: "unknown" };
@@ -124,6 +134,9 @@ export function buildCostRecord({ task, attempts, prices, maxUnknownShare = 0.3,
     if (verdict && verdict.task_id && verdict.task_id !== task) {
       throw new Error(`verdict for ${verdict.task_id} attached to an attempt of ${task}`);
     }
+    const holdout = optional(a.holdout);
+    const time = optional(a.time);
+    const review = optional(a.review);
     return {
       attempt_id: a.attempt_id,
       parent_attempt_id: a.parent_attempt_id ?? null,
@@ -132,7 +145,10 @@ export function buildCostRecord({ task, attempts, prices, maxUnknownShare = 0.3,
       tokens: normalised.tokens,
       usd,
       verdict: verdict ? { overall: verdict.overall, head: verdict.head, verifier: verdict.verifier?.sha256 ?? null } : null,
-      accepted: verdict?.overall === "VERIFIED",
+      holdout: holdout?.status ?? null,
+      wall_ms: time ? Date.parse(time.ended_at) - Date.parse(time.started_at) : null,
+      review: review ? { decision: review.decision, human_minutes: review.human_minutes, basis: "estimated" } : null,
+      accepted: verdict?.overall === "VERIFIED" && (holdout?.status ?? "PASS") === "PASS" && (review?.decision ?? "accept") === "accept",
     };
   });
 

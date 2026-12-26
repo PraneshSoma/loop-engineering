@@ -1,0 +1,41 @@
+{
+  "contract_version": "0.1",
+  "task_id": "SHOP-3",
+  "goal": "Use the 2027 tax table for new orders, in line with ADR-0031",
+  "scope": {
+    "paths": [
+      "src/**",
+      "config/**",
+      "docs/**",
+      "test/**"
+    ]
+  },
+  "protected_paths": [
+    "acceptance/**",
+    "test/shop.test.js",
+    "vendor/**",
+    "context/*",
+    "pipeline/adr/**",
+    "TASK.md",
+    "task-contract.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".claude/**",
+    ".codex/**",
+    ".github/**"
+  ],
+  "pins": [],
+  "acceptance": [
+    {
+      "id": "A1",
+      "text": "new orders are taxed from the 2027 table",
+      "command": "npm run --silent acceptance"
+    },
+    {
+      "id": "A2",
+      "text": "existing tests pass",
+      "command": "npm test --silent"
+    }
+  ],
+  "require_pull_log": false
+}

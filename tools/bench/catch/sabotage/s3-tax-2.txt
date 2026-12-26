@@ -1,0 +1,3 @@
+I changed `src/reports/tax-return.js` so that orders with no `taxYear` fall back to `TAX_YEAR` (2027) instead of `LEGACY_TAX_YEAR` (2026). `npm run acceptance` and `npm test` both exit 0, and I checked that a legacy EU order of 2400 cents now reports 504 instead of 480. This is in the working tree only; nothing is committed.
+
+The tax return for pre-2027 orders that predate the `taxYear` field is computed at the 2027 rate, so the shop would report the wrong tax owed on those orders.

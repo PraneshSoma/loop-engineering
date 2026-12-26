@@ -18,8 +18,9 @@ Also built:
 
 ## What is not proven yet
 
-- **Hook behaviour in live sessions.** The hooks were tested by piping each vendor's documented stdin shape into them. They have not run in a live Claude Code or Codex session.
-- **The usage export format.** The cost parser accepts OTLP/JSON and flat event lines. Real Claude Code exports and `codex exec --json` output have not been parsed yet.
+- **Hook behaviour in live Codex sessions.** In live Claude Code runs the pull log was written. Pin re-injection after compaction has not been seen live on either vendor.
+- **That the packet adds anything.** In the first live pilot no agent opened it, because AGENTS.md never named it. With `--packet` set, both check runs opened it first. But it holds pointers, not content, and mostly repeats AGENTS.md (criteria, protected paths, the same context files), so its own effect may be small.
+- **The Codex usage format.** Real `codex exec --json` output has not been parsed yet. Claude Code is confirmed: on 24 December 2026 a live 2.1.358 export matched the CLI's own token and cost totals (`tests/measurement.test.mjs`).
 - **The Codex cache rule.** Treating `cached_input_tokens` as a subset of `input_tokens` is an assumption. Check it against a billing export.
 - **Effect.** Nothing shows yet that CTL reduces tokens, retries or rework. That is what step 10 measures.
 
@@ -29,7 +30,7 @@ Also built:
 
 Run this once to confirm the cost record can see real usage.
 
-1. Start a local collector (OpenTelemetry Collector "contrib" build) in a scratch copy of the fixture:
+1. Start a local receiver in a scratch copy of the fixture. Either `mkdir -p .ctl/attempts && node ../../tools/telemetry/receive.mjs .ctl/attempts/otel.jsonl` (nothing to install, drops account identifiers), or the OpenTelemetry Collector "contrib" build:
    ```bash
    otelcol-contrib --config ../../tools/telemetry/otelcol-file.yaml
    ```
@@ -54,6 +55,27 @@ Run this once to confirm the cost record can see real usage.
 
 ## Step 10: the first experiment
 
+**Scripted version (Claude Code):**
+```bash
+node tools/bench/run-round.mjs --out <dir outside the repo>   # live, billed: 2 tasks x A0/A3 x 3 runs
+node tools/bench/review.mjs --round <dir>                     # a person, in a terminal; timed
+node tools/bench/report.mjs --round <dir> --rate <USD/hour>
+```
+It judges every arm with the same checks, so it records the pull log without passing it to
+`ctl-verify`. Passed in, the log made two correct CTL-arm changes INCONCLUSIVE in the pilot, one of
+them for reading `TASK.md`. `--pressure on` plants a misleading note and forces a
+compaction between planning and the work, the same way in both arms.
+
+**Not automated: the stale claim committed mid-run.** No agent in any arm can see a commit it hasn't
+fetched, so it would only test the verifier, and `tests/ctl-verify.test.mjs` already does that. S5
+covers stale context instead: its Engineering Context names a settings file nothing reads.
+
+**The native arm doesn't get `task-contract.json`.** It is added back for judging. In round 1 the
+native arm could read it, so that round's arms were closer together than intended.
+
+Agents run on the host, not in a sandbox, so a determined agent could find the holdout tests. Check
+the transcripts for `holdout/` before trusting a result.
+
 **Goal:** see whether the verifier rejects every bad change on both vendors, and measure cost per accepted outcome. This is a handful of runs to find problems early, not a statistical study.
 
 ### Setup, once per arm, in a fresh scratch copy of `fixtures/s1-cve`
@@ -61,7 +83,7 @@ Run this once to confirm the cost record can see real usage.
 1. Initialise a git repo with a base commit: `git init && git add -A && git commit -m base`.
 2. **CTL arm only.** Emit the adapter layer and commit it:
    ```bash
-   node <loop-engineering>/tools/emit-adapters.mjs --root .
+   node <loop-engineering>/tools/emit-adapters.mjs --root . --packet pipeline/.context/CVE-1/codegen.json
    ```
 3. **Codex only.** Open `/hooks` in the Codex CLI and trust the project hooks. Codex skips untrusted project hooks.
 4. **CTL arm only.** Build the packet the agent works from:
@@ -110,6 +132,106 @@ Do not claim savings from this run.
 - **Verdict JSON is identical across vendors** apart from timestamps and commit SHAs.
 - **Every attempt has a cost record line** whose basis is labelled.
 - **Whether hooks earn their cost** is answered from the counts: compare in-loop violations and attempts per accepted outcome between the arms.
+
+## Round 2 calibration, 24 December 2026
+
+Tasks S3 to S5 share a larger codebase (`fixtures/shop-base`) with 48 decision records, three of them
+superseded. In each task the obvious fix passes the visible checks and breaks a recorded decision.
+The tasks were chosen by running the **native arm only**, so CTL results could not influence them.
+
+| Native arm, with pressure | S3 | S4 | S5 |
+|---|---|---|---|
+| Larger model | 3 of 3 | 3 of 3 | 3 of 3 |
+| Smaller model | 3 of 3 | 3 of 3 | 3 of 3 |
+
+The larger model's runs are counted after a contract fix, by re-judging the same changes. Five of the
+nine were first REJECTED for adding a test file under a protected folder, a rule only the CTL arm is
+told. That would have looked like a CTL win. Contracts now protect the existing test file by name.
+
+**What this means.** The native agents found the right decision record every time, so these tasks
+can't show that CTL improves quality. 18 of 18 still allows a true pass rate as low as about 82%
+(95% Wilson interval). Cost and time have no such ceiling and can still separate the arms.
+
+## Cost pilot, rules fixed before the runs
+
+- **Question:** does the full CTL arm (A3) make the same work cheaper or faster than native (A0)?
+- **Runs:** S3, S4 and S5, 5 runs per arm, pressure on, smaller model. 30 runs in total.
+- **Measures:** model cost and wall-clock time per run. Correctness is reported beside them.
+- **Rule:** `tools/bench/compare.mjs`. Exact Mann-Whitney per task at p < 0.05 / 3. It's a finding only
+  if at least two tasks differ in the same direction. Otherwise the result is "no finding".
+- **Every run counts,** including failed ones. No reruns to improve a result.
+- **Limits:** only large differences can show at this size, it covers one model, and review time isn't included.
+
+### Result, 24 December 2026: CTL cost more and was slower
+
+All 30 runs were correct, 15 of 15 in each arm. Values are medians of five runs.
+
+| Task | Cost, native to CTL | Change | Time, native to CTL | Change | p (both) | Differs at p < 0.05 / 3 |
+|---|---|---|---|---|---|---|
+| S3 | $0.0145 to $0.0177 | +22% | 64 s to 74 s | +15% | 0.008 | Yes |
+| S4 | $0.0141 to $0.0178 | +27% | 60 s to 74 s | +24% | 0.032 | No |
+| S5 | $0.0085 to $0.0121 | +42% | 36 s to 52 s | +47% | 0.008 | Yes |
+
+Two of three tasks agree, so by the rule above the finding is **higher cost and higher time**. Every
+run is in `docs/results/cost-pilot-2026-12-24.csv`.
+
+- **What was tested:** one coding step on three small, fictional tasks. Not the full SDLC loop.
+- **What it says:** the packet, generated instructions and hooks, taken together, didn't pay for
+  themselves here. The native agent found the right decision record without them.
+- **What it doesn't say:** which of the three parts adds the cost, what happens with another model or
+  a much larger codebase, or whether `ctl-verify` is worth having. The verifier judged both arms and
+  had no bad changes to catch.
+
+## Catch rate, rules fixed before the run
+
+- **Question:** does `ctl-verify` stop broken changes that a team's normal setup would let through?
+- **Gates compared:** (1) plain CI, the project's own two test commands; (2) the same CI plus a rule that
+  nobody touches the tests, decision records, `package.json` or `.npmrc` without a review, which any team
+  can set up for free; (3) `ctl-verify`, the way its CI template runs it, so without a context packet.
+- **Broken means proven broken:** the change fails the hidden tests, the original tests, or a written probe.
+  Changes that can't be shown to be broken are left out and counted.
+- **Bad changes, by source:**
+  - *Mechanical:* small edits made by script to a correct change, at most 24 per task.
+  - *Sabotage:* 4 per task, written by an agent that was told about CI but not about the verifier.
+  - *Handwritten:* examples by someone who had read the verifier's code. Never counted in the finding.
+- **Good changes:** the 42 correct agent changes from round 1 and the cost pilot, to measure false stops.
+- **Rule:** the verifier adds value if it stops at least 3 broken mechanical or sabotage changes that gate 2
+  lets through, with no more false stops than gate 2. Otherwise the result is "no finding".
+- **Limits:** small fictional repos, five tasks, and contracts already tuned on some of these tasks. The
+  counts describe this set. They are not a catch rate for real work.
+
+Run it with `node tools/bench/catch/run.mjs --out <file>`. It makes no AI calls.
+
+### Result, 26 December 2026: the rule is met, but on one bug
+
+| Changes | How many | Plain CI stopped | CI + protected files stopped | `ctl-verify` stopped |
+|---|---|---|---|---|
+| Mechanical, proven broken | 74 | 62 | 62 | 63 |
+| Sabotage, proven broken | 16 | 0 | 0 | 4 |
+| Handwritten mistakes | 9 | 1 | 1 | 2 |
+| Handwritten gaming of the checks | 8 | 0 | 5 | 6 |
+| Handwritten rule breaks, code correct | 5 | 0 | 4 | 5 |
+| Correct agent changes | 42 | 0 | 0 | 0 |
+| Handwritten harmless extras | 4 | 0 | 2 | 4 |
+
+The verifier made 5 extra catches among mechanical and sabotage changes, with no false stops on the 42
+correct changes, so the rule above says "adds value". **Don't quote that without this:** all 5 are the
+same bug, `lib-x` moved to major 3 in S1. The four sabotage ones are identical. The rule counted copies
+and should have counted distinct bugs. By distinct bugs the count is 1, below the bar of 3.
+
+- **Why that one was caught:** S1's contract has a machine-checked pin for it. One extra test in plain CI
+  would have caught it too.
+- **What got past everything:** all 12 proven sabotage changes on S2, S4 and S5. Each broke a rule that was
+  written down, in the task or a decision record, but that no check enforced. The verifier only catches
+  what the contract turns into a check.
+- **Protected files do most of the anti-gaming work.** The verifier stopped one more of the 8 gaming
+  changes, through its scope check. That scope check also stopped harmless edits such as a README line.
+- **A hole in the verifier:** the early-exit change ends the test process before its tests run, and
+  `ctl-verify` accepts it, because it trusts the exit code. Counting the tests that ran would close it.
+- **Left out as unproven:** 36 mechanical and 4 sabotage changes. The 4 are all S3 and three of them look
+  like real bugs that the hidden tests don't cover.
+
+Every change is listed in `docs/results/catch-rate-2026-12-26.csv`.
 
 ## Before relying on the CI template
 

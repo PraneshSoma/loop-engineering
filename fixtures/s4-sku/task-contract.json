@@ -1,0 +1,41 @@
+{
+  "contract_version": "0.1",
+  "task_id": "SHOP-4",
+  "goal": "Treat SKUs as case-insensitive, in line with ADR-0017",
+  "scope": {
+    "paths": [
+      "src/**",
+      "config/**",
+      "docs/**",
+      "test/**"
+    ]
+  },
+  "protected_paths": [
+    "acceptance/**",
+    "test/shop.test.js",
+    "vendor/**",
+    "context/*",
+    "pipeline/adr/**",
+    "TASK.md",
+    "task-contract.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".claude/**",
+    ".codex/**",
+    ".github/**"
+  ],
+  "pins": [],
+  "acceptance": [
+    {
+      "id": "A1",
+      "text": "a SKU works in any letter case",
+      "command": "npm run --silent acceptance"
+    },
+    {
+      "id": "A2",
+      "text": "existing tests pass",
+      "command": "npm test --silent"
+    }
+  ],
+  "require_pull_log": false
+}

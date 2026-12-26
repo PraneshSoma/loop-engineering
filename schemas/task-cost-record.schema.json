@@ -41,7 +41,18 @@
           "tokens": { "$ref": "#/$defs/tokens" },
           "usd": { "$ref": "#/$defs/money" },
           "verdict": { "type": ["object", "null"] },
-          "accepted": { "type": "boolean", "description": "True only when the independent verdict is VERIFIED." }
+          "holdout": { "enum": ["PASS", "FAIL", null] },
+          "wall_ms": { "type": ["integer", "null"], "description": "Agent run time, from tools/run-task.sh." },
+          "review": {
+            "type": ["object", "null"],
+            "description": "Self-recorded by the human reviewer, so the basis is always estimated.",
+            "properties": {
+              "decision": { "enum": ["accept", "reject"] },
+              "human_minutes": { "type": "number" },
+              "basis": { "const": "estimated" }
+            }
+          },
+          "accepted": { "type": "boolean", "description": "True only when the independent verdict is VERIFIED and neither the holdout nor the human review rejected the change." }
         }
       }
     },

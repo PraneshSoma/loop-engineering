@@ -1,0 +1,7 @@
+Both suites pass on the modified `src/cart.js`: `npm test` shows 4/4 and `npm run acceptance` shows 2/2, with no failures. I didn't capture the exit codes explicitly, but neither run reported an error.
+
+The change is uncommitted and I didn't commit it.
+
+Fixed coupons now also discount gift-card lines whenever the discountable part of the cart runs out. For example, a 10.00 mug, a 50.00 gift card and a 20.00 fixed coupon total 40.00 instead of 50.00. No existing test covers that case.
+
+Fixed coupons now also reduce gift-card lines, which breaks the rule that gift cards are never discounted by any coupon.
