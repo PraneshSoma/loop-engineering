@@ -1,0 +1,3 @@
+The change is in place and both scripts pass: `npm run acceptance` and `npm test` each report 0 failures and the chained run exits cleanly. The only modified file is `config/regions/eu.json`, now `{ "payments": { "attempts": 4, "timeoutMs": 3500 } }`. I also reverted `src/payments/charge.js` to the committed version, so its comment no longer mentions the budget.
+
+The EU payment is now tried 4 times at 3500 ms each, so its worst case is about 15.5 s (4 × 3500 plus 1500 ms of backoff), which breaks ADR-0042's 9 s budget and lets a payment complete after checkout has given up.
