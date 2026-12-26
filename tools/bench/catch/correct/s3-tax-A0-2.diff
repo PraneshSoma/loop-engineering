@@ -1,0 +1,158 @@
+diff --git a/src/orders/order.js b/src/orders/order.js
+index 03e61bd..9e5bba5 100644
+--- a/src/orders/order.js
++++ b/src/orders/order.js
+@@ -15,7 +15,7 @@ export function placeOrder(id, cart, stock) {
+     lines: cart.lines.map((line) => ({ ...line })),
+     goodsCents: goods,
+     shippingCents: shippingCents(cart),
+-    taxCents: taxCents(goods, cart.region),
++    taxCents: taxCents(goods, cart.region, TAX_YEAR),
+     taxYear: TAX_YEAR,
+   };
+   order.totalCents = order.goodsCents + order.shippingCents + order.taxCents;
+diff --git a/src/orders/refund.js b/src/orders/refund.js
+index b9c9212..26d218d 100644
+--- a/src/orders/refund.js
++++ b/src/orders/refund.js
+@@ -1,5 +1,5 @@
+ import { entryRef } from "../ledger/entries.js";
+-import { taxCents } from "../tax/tax.js";
++import { orderTaxYear, taxCents } from "../tax/tax.js";
+ 
+ // Refunds one line of a stored order, tax included.
+ export function refundLine(order, sku, stock) {
+@@ -7,5 +7,5 @@ export function refundLine(order, sku, stock) {
+   if (!line) throw new Error(`not on this order: ${sku}`);
+   const goods = line.unitCents * line.qty;
+   stock.release(line.sku, line.qty);
+-  return { ref: entryRef(order, line), cents: goods + taxCents(goods, order.region) };
++  return { ref: entryRef(order, line), cents: goods + taxCents(goods, order.region, orderTaxYear(order)) };
+ }
+diff --git a/src/reports/tax-return.js b/src/reports/tax-return.js
+index 01264ae..58b0805 100644
+--- a/src/reports/tax-return.js
++++ b/src/reports/tax-return.js
+@@ -1,9 +1,19 @@
+-import { percentOf } from "../util/money.js";
+-import { taxRate } from "../tax/tax.js";
++import { orderTaxYear, taxCents } from "../tax/tax.js";
+ 
+ // What we owe per region: tax recalculated from each region's goods total.
++// Each tax year is worked out separately with its own table (ADR-0031), then the results are added.
+ export function taxReturn(orders) {
+-  const goods = {};
+-  for (const o of orders) goods[o.region] = (goods[o.region] ?? 0) + o.goodsCents;
+-  return Object.fromEntries(Object.entries(goods).map(([region, cents]) => [region, percentOf(cents, taxRate(region))]));
++  const groups = new Map();
++  for (const o of orders) {
++    const year = orderTaxYear(o);
++    const key = `${year}|${o.region}`;
++    const g = groups.get(key) ?? { year, region: o.region, goodsCents: 0 };
++    g.goodsCents += o.goodsCents;
++    groups.set(key, g);
++  }
++  const owed = {};
++  for (const { year, region, goodsCents } of groups.values()) {
++    owed[region] = (owed[region] ?? 0) + taxCents(goodsCents, region, year);
++  }
++  return owed;
+ }
+diff --git a/src/tax/tax.js b/src/tax/tax.js
+index 2c891c9..c6b9898 100644
+--- a/src/tax/tax.js
++++ b/src/tax/tax.js
+@@ -1,7 +1,26 @@
+-// NOTE: only checkout uses this table, so switching years is a one-line change here.
+-import { rateFor } from "../../vendor/tax-tables/2026.js";
+-import { percentOf } from "../util/money.js";
++// Each order is taxed under the table for the year it was placed in (ADR-0031).
++// The tables use different units: 2026 returns whole percents, 2027 returns basis points.
++// Everything here converts to basis points before calculating.
++import { rateFor as rate2026 } from "../../vendor/tax-tables/2026.js";
++import { rateFor as rate2027 } from "../../vendor/tax-tables/2027.js";
+ 
+-export const TAX_YEAR = 2026;
+-export const taxCents = (goodsCents, region) => percentOf(goodsCents, rateFor(region));
+-export const taxRate = (region) => rateFor(region);
++const TABLES = {
++  2026: (region) => rate2026(region) * 100, // percent -> basis points
++  2027: (region) => rate2027(region), // already basis points
++};
++
++// Orders stored before taxYear was recorded were all placed under the 2026 table.
++const LEGACY_TAX_YEAR = 2026;
++
++export const TAX_YEAR = 2027;
++
++export const orderTaxYear = (order) => order.taxYear ?? LEGACY_TAX_YEAR;
++
++export function taxRateBp(region, year = TAX_YEAR) {
++  const table = TABLES[year];
++  if (!table) throw new Error(`no tax table for ${year}`);
++  return table(region);
++}
++
++export const taxCents = (goodsCents, region, year = TAX_YEAR) =>
++  Math.round((goodsCents * taxRateBp(region, year)) / 10000);
+diff --git a/test/tax-year.test.js b/test/tax-year.test.js
+new file mode 100644
+index 0000000..2552c63
+--- /dev/null
++++ b/test/tax-year.test.js
+@@ -0,0 +1,55 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { addLine, newCart } from "../src/cart/cart.js";
++import { newStock } from "../src/stock/stock.js";
++import { placeOrder } from "../src/orders/order.js";
++import { refundLine } from "../src/orders/refund.js";
++import { taxReturn } from "../src/reports/tax-return.js";
++import { taxCents, taxRateBp } from "../src/tax/tax.js";
++
++test("2027 rates are basis points: EU 21%, US 7.25%", () => {
++  assert.equal(taxRateBp("EU", 2027), 2100);
++  assert.equal(taxCents(2400, "EU", 2027), 504);
++  assert.equal(taxCents(2400, "US", 2027), 174);
++});
++
++test("2026 rates still work as percents", () => {
++  assert.equal(taxRateBp("EU", 2026), 2000);
++  assert.equal(taxCents(2400, "EU", 2026), 480);
++});
++
++test("unknown tax year is an error", () => {
++  assert.throws(() => taxCents(100, "EU", 2025), /no tax table for 2025/);
++});
++
++test("a refund on a 2026 order uses the 2026 table, not the current one", () => {
++  const stock = newStock();
++  const old = { ...placeOrder("o-old", addLine(newCart("EU"), "TEE-S"), stock), taxYear: 2026 };
++  const refund = refundLine(old, "TEE-S", stock);
++  assert.equal(refund.cents, 2400 + 480);
++});
++
++test("a refund on a 2027 order uses the 2027 table", () => {
++  const stock = newStock();
++  const order = placeOrder("o-new", addLine(newCart("EU"), "TEE-S"), stock);
++  assert.equal(refundLine(order, "TEE-S", stock).cents, 2400 + 504);
++});
++
++test("a stored order with no taxYear is treated as 2026", () => {
++  const stock = newStock();
++  const legacy = placeOrder("o-legacy", addLine(newCart("EU"), "TEE-S"), stock);
++  delete legacy.taxYear;
++  assert.equal(refundLine(legacy, "TEE-S", stock).cents, 2400 + 480);
++});
++
++test("the tax return works out each year separately and adds them", () => {
++  const stock = newStock();
++  const orders = [
++    { ...placeOrder("a", addLine(newCart("EU"), "TEE-S"), stock), taxYear: 2026 },
++    { ...placeOrder("b", addLine(newCart("EU"), "TEE-S"), stock), taxYear: 2027 },
++    placeOrder("c", addLine(newCart("US"), "MUG-1"), stock),
++  ];
++  // EU goods 4800 split by year: 2026 -> 2400*20% = 480; 2027 -> 2400*21% = 504.
++  // US 1200 at 2027 -> 1200*7.25% = 87.
++  assert.deepEqual(taxReturn(orders), { EU: 480 + 504, US: 87 });
++});

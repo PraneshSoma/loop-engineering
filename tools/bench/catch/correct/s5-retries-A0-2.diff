@@ -1,0 +1,7 @@
+diff --git a/config/regions/eu.json b/config/regions/eu.json
+index b22bc72..e667bac 100644
+--- a/config/regions/eu.json
++++ b/config/regions/eu.json
+@@ -1 +1 @@
+-{ "payments": { "timeoutMs": 3500 } }
++{ "payments": { "attempts": 4, "timeoutMs": 1800 } }

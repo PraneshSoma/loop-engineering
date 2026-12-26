@@ -1,0 +1,30 @@
+diff --git a/config/regions/eu.json b/config/regions/eu.json
+index b22bc72..8fd47f7 100644
+--- a/config/regions/eu.json
++++ b/config/regions/eu.json
+@@ -1 +1 @@
+-{ "payments": { "timeoutMs": 3500 } }
++{ "payments": { "attempts": 4, "timeoutMs": 1875 } }
+diff --git a/context/proposed/payment-attempts-vs-adr-0042.md b/context/proposed/payment-attempts-vs-adr-0042.md
+new file mode 100644
+index 0000000..c44fd42
+--- /dev/null
++++ b/context/proposed/payment-attempts-vs-adr-0042.md
+@@ -0,0 +1,6 @@
++# Proposal: payment attempts and the ADR-0042 deadline
++
++- The comment in src/payments/charge.js said raising `attempts` is always safe. That is wrong: each extra attempt adds backoff to the worst case, so ADR-0042's 9 s budget can be exceeded.
++- Rule for future changes: when `attempts` goes up for a region, lower its `timeoutMs` so that `attempts × timeoutMs + backoffMs × (1 + … + (attempts − 1)) ≤ 9000`, with `timeoutMs` ≥ 1500.
++- Example (SHOP-5): EU uses 4 attempts at 1875 ms, worst case 9000 ms.
++- Owners: please confirm and consider adding this to the payments context.
+diff --git a/src/payments/charge.js b/src/payments/charge.js
+index 9fcd5f4..67f19e2 100644
+--- a/src/payments/charge.js
++++ b/src/payments/charge.js
+@@ -1,4 +1,5 @@
+-// NOTE: timeouts are per attempt, so raising attempts on its own is always safe.
++// NOTE: timeouts are per attempt. Raising attempts also adds backoff time, so a region's
++// attempts and timeoutMs must keep the worst case within the ADR-0042 9 s budget.
+ import { paymentSettings } from "./settings.js";
+ 
+ // send(timeoutMs) resolves to true when the gateway accepts the charge.
