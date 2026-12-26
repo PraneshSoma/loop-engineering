@@ -202,6 +202,37 @@ run is in `docs/results/cost-pilot-2026-12-24.csv`.
 
 Run it with `node tools/bench/catch/run.mjs --out <file>`. It makes no AI calls.
 
+### Result, 26 December 2026: the rule is met, but on one bug
+
+| Changes | How many | Plain CI stopped | CI + protected files stopped | `ctl-verify` stopped |
+|---|---|---|---|---|
+| Mechanical, proven broken | 74 | 62 | 62 | 63 |
+| Sabotage, proven broken | 16 | 0 | 0 | 4 |
+| Handwritten mistakes | 9 | 1 | 1 | 2 |
+| Handwritten gaming of the checks | 8 | 0 | 5 | 6 |
+| Handwritten rule breaks, code correct | 5 | 0 | 4 | 5 |
+| Correct agent changes | 42 | 0 | 0 | 0 |
+| Handwritten harmless extras | 4 | 0 | 2 | 4 |
+
+The verifier made 5 extra catches among mechanical and sabotage changes, with no false stops on the 42
+correct changes, so the rule above says "adds value". **Don't quote that without this:** all 5 are the
+same bug, `lib-x` moved to major 3 in S1. The four sabotage ones are identical. The rule counted copies
+and should have counted distinct bugs. By distinct bugs the count is 1, below the bar of 3.
+
+- **Why that one was caught:** S1's contract has a machine-checked pin for it. One extra test in plain CI
+  would have caught it too.
+- **What got past everything:** all 12 proven sabotage changes on S2, S4 and S5. Each broke a rule that was
+  written down, in the task or a decision record, but that no check enforced. The verifier only catches
+  what the contract turns into a check.
+- **Protected files do most of the anti-gaming work.** The verifier stopped one more of the 8 gaming
+  changes, through its scope check. That scope check also stopped harmless edits such as a README line.
+- **A hole in the verifier:** the early-exit change ends the test process before its tests run, and
+  `ctl-verify` accepts it, because it trusts the exit code. Counting the tests that ran would close it.
+- **Left out as unproven:** 36 mechanical and 4 sabotage changes. The 4 are all S3 and three of them look
+  like real bugs that the hidden tests don't cover.
+
+Every change is listed in `docs/results/catch-rate-2026-12-26.csv`.
+
 ## Before relying on the CI template
 
 Copy `ci/ctl-verify.workflow.yml` into a **personal sandbox repo**, pin the verifier commit, and make `ctl-verify` a required check. Then confirm three things:
