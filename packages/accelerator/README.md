@@ -55,6 +55,14 @@ The gateway passes on model calls and telemetry only. It refuses features that m
 
 `tests/sandbox.accelerator.test.mjs` tries to read a host file, reach the host, reach another address, look up a name, write to the system, find the Docker socket and see the credential. All are blocked, and all but the name lookup are confirmed to work from an ordinary container, so the probes themselves are sound.
 
+### Packages
+
+If the project has a `package-lock.json`, its packages are installed before the agent starts, by `npm ci` in a separate container. That container can only read from the npm registry, sees only the package files, and runs no install scripts. The agent and the checks get the result read-only.
+
+If a change alters the lockfile, the checks install that version and judge the change with it. Packages from another host, or that don't match their digest, fail the change. Installs are kept in `~/.ctl/packages` and reused. You can delete that folder at any time.
+
+### Without Docker
+
 If Docker isn't available the run fails. It never continues without the sandbox. `--trusted` turns the sandbox off, for code you trust: the agent then runs as you, with your Claude Code sign-in.
 
 ## The record
@@ -80,7 +88,9 @@ One SQLite file, `~/.ctl/ctl.db` (or `$CTL_HOME`): tasks with the exact contract
 - **Code written to attack the checks could still forge a test result.** The sandbox stops it reaching your machine, not lying about its own tests.
 - **An interrupted run is marked as interrupted, not resumed.** Start it again.
 - **Costs are Claude Code's own estimate,** not a bill. On a subscription they show usage, not money charged.
-- **Projects that need `npm install` don't work in the sandbox yet,** because there's no network to install from. Node projects only.
+- **npm projects only,** with a committed `package-lock.json` and packages from the public npm registry. Yarn, pnpm, private registries and Git dependencies aren't supported.
+- **The agent can't add or upgrade a package,** because it has no way to download one.
+- **Packages that need an install script to work,** such as some native modules, may fail.
 - **Claude Code only.** The adapter is one file, but no second agent has been tried.
 - **No live model run in the sandbox yet.** The real Claude Code was tested in it with a stand-in for the model. The three live runs, on two small practice tasks, came before the sandbox. Tested on Linux only, not on a Mac.
-- Corporate proxies are supported when building the image, not by the gateway.
+- Networks that inspect TLS work if `NODE_EXTRA_CA_CERTS` is set. Ones that need an HTTP proxy work for building the image only.

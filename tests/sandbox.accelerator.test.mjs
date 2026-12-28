@@ -152,7 +152,7 @@ test("code in the sandbox can't reach files, this machine, the internet or the c
   const hostIp = inspect("{{.NetworkSettings.Networks.bridge.Gateway}}");
   const env = { HOST_FILE: join(dir, "host-secret"), HOST_IP: hostIp, HOST_PORT: String(host.address().port), OUTSIDE_IP: outside, LOOK_FOR: SECRET.split("").reverse().join("") };
   const collect = (child) => new Promise((r) => { let text = ""; child.stdout.on("data", (c) => { text += c; }); child.on("close", () => r(text)); });
-  const sandbox = await openSandbox({ runId: `probe-${process.pid}`, dir, work, credential, image, lifetimeMs: 60_000, upstream: `http://${outside}:9000` });
+  const sandbox = openSandbox({ runId: `probe-${process.pid}`, dir, work, credential, image, lifetimeMs: 60_000, upstream: `http://${outside}:9000` });
   try {
     const run = (name, args, extra) => collect(sandbox.spawn(`${name}-${process.pid}`, args, extra).child);
     const node = (script) => ["node", "--input-type=module", "-e", script];

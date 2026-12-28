@@ -4,17 +4,12 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { LIMITS, docker, mount } from "../../ctl-verify/container.mjs";
+import { LIMITS, caCertificate, createPrivateNetwork, docker, mount, must, waitUntilReady } from "../../ctl-verify/container.mjs";
+import { attach } from "../../ctl-verify/dependencies.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 export const CLAUDE_CODE_VERSION = "2.1.358";
 const GATEWAY = "http://gateway:8080";
-
-const must = (args, options) => {
-  const r = docker(args, options);
-  if (r.status !== 0) throw new Error(`docker ${args.slice(0, 2).join(" ")}: ${(r.stderr || r.error?.message || "").trim()}`);
-  return r.stdout.trim();
-};
 
 export function dockerProblem() {
   const r = docker(["version", "--format", "{{.Server.Version}}"]);
@@ -40,7 +35,7 @@ export function ensureImage(log = () => {}) {
   return image;
 }
 
-export async function openSandbox({ runId, dir, work, credential, image, lifetimeMs, upstream = "https://api.anthropic.com" }) {
+export function openSandbox({ runId, dir, work, credential, image, lifetimeMs, packages = [], upstream = "https://api.anthropic.com" }) {
   const net = `ctl-${runId}`;
   const gateway = `ctl-${runId}-gateway`;
   const out = join(dir, "gateway");
@@ -54,19 +49,15 @@ export async function openSandbox({ runId, dir, work, credential, image, lifetim
   try {
     // Left behind only if ctl itself was killed. Containers end by themselves at their time limit.
     docker(["network", "prune", "-f", "--filter", "label=ctl", "--filter", "until=24h"]);
-    // "isolated" also removes the address through which containers normally reach the host.
-    must(["network", "create", "--internal", "--label", "ctl", "-o", "com.docker.network.bridge.gateway_mode_ipv4=isolated", net]);
+    createPrivateNetwork(net);
     must([
-      "create", "--name", gateway, ...LIMITS, ...mount(ROOT, "/ctl", true), ...mount(out, "/out"),
+      "create", "--name", gateway, ...LIMITS, ...mount(ROOT, "/ctl", true), ...mount(out, "/out"), ...caCertificate(),
       "--env", "CTL_CREDENTIAL", "--env", `CTL_CREDENTIAL_KIND=${credential.kind}`, "--env", `CTL_UPSTREAM=${upstream}`,
       image, "timeout", lifetime, "node", "/ctl/packages/accelerator/sandbox/gateway.mjs",
     ], { env: { ...process.env, CTL_CREDENTIAL: credential.value } });
     must(["network", "connect", "--alias", "gateway", net, gateway]);
     must(["start", gateway]);
-    for (let i = 0; !docker(["logs", gateway]).stdout.includes("ready"); i += 1) {
-      if (i > 50) throw new Error(`the gateway didn't start: ${docker(["logs", gateway]).stderr}`);
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    waitUntilReady(gateway);
   } catch (error) {
     close();
     throw error;
@@ -81,7 +72,7 @@ export async function openSandbox({ runId, dir, work, credential, image, lifetim
       const container = `ctl-${name}`;
       names.add(container);
       const child = spawn("docker", [
-        "run", "--name", container, ...LIMITS, "--network", net, "--workdir", "/work", ...mount(work, "/work"),
+        "run", "--name", container, ...LIMITS, "--network", net, "--workdir", "/work", ...mount(work, "/work"), ...attach(packages, work, "/work"),
         ...Object.entries({
           HOME: "/tmp", ANTHROPIC_BASE_URL: GATEWAY, [placeholder]: "held-by-the-gateway", OTEL_EXPORTER_OTLP_ENDPOINT: GATEWAY,
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1", ...env,
