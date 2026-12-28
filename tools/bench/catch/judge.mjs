@@ -8,23 +8,23 @@ import { matchesGlob } from "../../lib/task-contract.mjs";
 import { changedFiles, listFiles, show, showJson } from "../../../packages/ctl-verify/git.mjs";
 import { verify } from "../../../packages/ctl-verify/cli.mjs";
 import { runHoldout } from "../../run-holdout.mjs";
-import { REPO, git } from "./workspace.mjs";
+import { REPO, RULES, git } from "./workspace.mjs";
 
-const COMMANDS = ["npm run --silent acceptance", "npm test --silent"];
+export const COMMANDS = ["npm run --silent acceptance", "npm test --silent"];
 
-function exportCommit(repo, rev, dir) {
+export function exportCommit(repo, rev, dir) {
   mkdirSync(dir, { recursive: true });
   const archive = spawnSync("git", ["archive", rev], { cwd: repo, maxBuffer: 1 << 28 });
   if (archive.status !== 0 || spawnSync("tar", ["-x", "-C", dir], { input: archive.stdout }).status !== 0) throw new Error("export failed");
 }
 
-const cleanEnv = (home) => ({ PATH: process.env.PATH, HOME: home, TMPDIR: home, CI: "1", npm_config_update_notifier: "false" });
+export const cleanEnv = (home) => ({ PATH: process.env.PATH, HOME: home, TMPDIR: home, CI: "1", npm_config_update_notifier: "false" });
 
 // The tests as they were before the change, run on the changed code. Every test must report a
 // pass: an exit code alone can be faked by code that ends the process early.
-function originalTests(repo, base, head, dir) {
+export function originalTests(repo, base, head, dir) {
   exportCommit(repo, head, dir);
-  const files = listFiles(repo, base).filter((f) => /^(test|acceptance)\//.test(f));
+  const files = listFiles(repo, base).filter((f) => /^(test|acceptance)\//.test(f) && f !== RULES);
   for (const file of files) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), show(repo, base, file));
