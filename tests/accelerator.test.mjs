@@ -2,11 +2,11 @@
 // edits files and posts usage telemetry the way Claude Code does.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { claudeCode } from "../packages/accelerator/claude-code.mjs";
+import { claudeCode, onHost } from "../packages/accelerator/claude-code.mjs";
 import { runTask } from "../packages/accelerator/run.mjs";
 import { openStore, report } from "../packages/accelerator/store.mjs";
 
@@ -50,7 +50,7 @@ function agent(...steps) {
     name: "scripted",
     launch({ cwd, prompt, attemptId, port }) {
       prompts.push(prompt);
-      return spawn(process.execPath, ["--input-type=module", "-e", PRELUDE + steps[prompts.length - 1]], { cwd, detached: true, stdio: "ignore", env: { PATH: process.env.PATH, ENDPOINT: `http://127.0.0.1:${port}`, ATTEMPT: attemptId } });
+      return onHost(process.execPath, ["--input-type=module", "-e", PRELUDE + steps[prompts.length - 1]], { cwd, detached: true, stdio: "ignore", env: { PATH: process.env.PATH, ENDPOINT: `http://127.0.0.1:${port}`, ATTEMPT: attemptId } });
     },
     usage: claudeCode.usage,
     final: () => ({ usd: null, capped: false }),
@@ -147,10 +147,12 @@ test("cost per accepted change counts the failures, and review time when there's
   assert.throws(() => store.decide(first.runId, { decision: "reject", review_minutes: 1 }), /is accepted/);
 });
 
-test("the command refuses to run without --trusted, and refuses a decision that isn't typed", () => {
+test("the command never falls back to no sandbox, and refuses a decision that isn't typed", () => {
   const { repo, home } = project();
   const ctl = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8", input: "", env: { ...process.env, CTL_HOME: home } });
-  assert.match(ctl("run", "--repo", repo, "--budget-usd", "1").stderr, /without a sandbox/);
+  const noDocker = spawnSync(process.execPath, [CLI, "run", "--repo", repo, "--budget-usd", "1"], { encoding: "utf8", env: { PATH: "/nonexistent", CTL_HOME: home } });
+  assert.equal(noDocker.status, 1);
+  assert.match(noDocker.stderr, /Docker isn't running.*add --trusted/);
   assert.match(ctl("decide", "x", "accept", "--minutes", "1").stderr, /typed by a person/);
   assert.match(ctl("report").stdout, /none accepted yet/);
 });

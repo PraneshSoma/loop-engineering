@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // ctl: run a coding task under a budget, verify it independently, and keep the record.
 //
-//   ctl run --repo <path> --budget-usd <n> --trusted [--contract task-contract.json]
-//           [--attempts 3] [--timeout-min 15] [--model <id>]
+//   ctl run --repo <path> --budget-usd <n> [--contract task-contract.json]
+//           [--attempts 3] [--timeout-min 15] [--model <id>] [--trusted: no sandbox]
 //   ctl list
 //   ctl show <run>
 //   ctl decide <run> accept|reject --minutes <n> [--note "..."]
@@ -15,11 +15,13 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { claudeCode } from "./claude-code.mjs";
 import { runTask } from "./run.mjs";
+import { credentialFrom, dockerProblem, ensureImage } from "./sandbox/sandbox.mjs";
 import { openStore, report } from "./store.mjs";
 
 const WHY = {
   budget: "it reached the budget", timeout: "it reached the time limit", attempts: "it used every attempt without passing",
   no_change: "the agent changed nothing", no_progress: "the agent's retry changed nothing", cost_unknown: "the cost couldn't be measured, so the budget couldn't be enforced",
+  nested_repository: "the change contains another git repository",
   agent_error: "the agent exited with an error", interrupted: "it was interrupted", internal_error: "the accelerator itself failed",
 };
 const usd = (n) => (n === null || n === undefined ? "unknown" : `$${n.toFixed(4)}`);
@@ -42,9 +44,12 @@ async function main() {
   try {
     if (command === "run") {
       if (!values.repo || !values["budget-usd"]) throw new Error("run needs --repo and --budget-usd");
-      if (!values.trusted) throw new Error("the agent and the project's tests run on this machine without a sandbox. Add --trusted only for code you trust.");
+      // Never falls back to running without the sandbox: that has to be asked for.
+      const problem = values.trusted ? undefined : dockerProblem();
+      if (problem) throw new Error(`${problem}. To run without the sandbox, with your own access to this machine, add --trusted. Do that only for code you trust.`);
+      const sandbox = values.trusted ? {} : { credential: credentialFrom(process.env), image: ensureImage(out) };
       const result = await runTask({
-        store, home, repo: values.repo, contractPath: values.contract, budgetUsd: number(values["budget-usd"], "budget-usd"),
+        ...sandbox, store, home, repo: values.repo, contractPath: values.contract, budgetUsd: number(values["budget-usd"], "budget-usd"),
         maxAttempts: number(values.attempts, "attempts"), timeoutMs: values["timeout-min"] ? number(values["timeout-min"], "timeout-min") * 60_000 : undefined,
         model: values.model, adapter: claudeCode, log: out,
       });

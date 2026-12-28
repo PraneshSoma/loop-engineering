@@ -5,12 +5,13 @@
 // Merging it is a person's decision.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { startReceiver } from "../../tools/telemetry/receive.mjs";
 import { validateTaskContract } from "../../tools/lib/task-contract.mjs";
 import { verify } from "../ctl-verify/cli.mjs";
 import { show } from "../ctl-verify/git.mjs";
+import { openSandbox } from "./sandbox/sandbox.mjs";
 
 const git = (cwd, ...args) => {
   const r = spawnSync("git", ["-c", "user.name=ctl", "-c", "user.email=ctl@example.invalid", ...args], { cwd, encoding: "utf8", maxBuffer: 1 << 28 });
@@ -29,22 +30,33 @@ function prompt(contract, hasTaskFile, feedback) {
   ].filter(Boolean).join("\n");
 }
 
+// A git repository inside the change could bring its own settings, and git would run them here.
+// Links aren't followed.
+const hasNestedRepository = (dir, top = true) => readdirSync(dir, { withFileTypes: true }).some((entry) => (
+  entry.name.toLowerCase() === ".git" ? !top : entry.isDirectory() && hasNestedRepository(join(dir, entry.name), false)));
+
 // Runs one attempt and stops it at the budget or the time limit. The vendor's own cap is the first
 // line of defence; this watchdog reads the telemetry, so it doesn't rely on that cap working.
 function supervise({ adapter, launch, usageFile, spentBefore, budgetUsd, timeoutMs, onChild }) {
   return new Promise((done, fail) => {
-    const child = adapter.launch(launch);
-    onChild(child);
+    const { child, stop: signalAgent } = adapter.launch(launch);
+    onChild(signalAgent);
     let stopped;
+    let highest = 0;
     const live = () => {
       if (!existsSync(usageFile)) return null;
       // The last line can still be being written.
       const lines = readFileSync(usageFile, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l));
-      return adapter.usage(lines, launch.taskId, launch.attemptId);
+      const usage = adapter.usage(lines, launch.taskId, launch.attemptId);
+      // Code the agent runs can send telemetry too. A total that falls, or isn't a number, was tampered with.
+      const usd = usage.usd?.amount ?? 0;
+      if (!(usd >= highest)) throw new Error("telemetry can't be trusted");
+      highest = usd;
+      return usage;
     };
     const kill = (signal) => {
       try {
-        process.kill(-child.pid, signal);
+        signalAgent(signal);
       } catch {
         // already gone
       }
@@ -57,7 +69,11 @@ function supervise({ adapter, launch, usageFile, spentBefore, budgetUsd, timeout
     };
     const timer = setTimeout(() => stop("timeout"), timeoutMs);
     const watch = setInterval(() => {
-      if (spentBefore + (live()?.usd?.amount ?? 0) >= budgetUsd) stop("budget");
+      try {
+        if (spentBefore + (live()?.usd?.amount ?? 0) >= budgetUsd) stop("budget");
+      } catch {
+        stop("cost_unknown");
+      }
     }, 250);
     child.on("error", (error) => {
       clearTimeout(timer);
@@ -68,7 +84,12 @@ function supervise({ adapter, launch, usageFile, spentBefore, budgetUsd, timeout
       clearTimeout(timer);
       clearInterval(watch);
       kill("SIGKILL"); // anything the agent left running
-      const usage = live();
+      let usage;
+      try {
+        usage = live();
+      } catch {
+        stopped ??= "cost_unknown";
+      }
       const final = adapter.final(launch.dir, launch.attemptId);
       const known = [usage?.usd?.amount, final.usd].filter((n) => typeof n === "number");
       done({ code, stopped: stopped ?? (final.capped ? "budget" : undefined), usd: known.length ? Math.max(...known) : null, tokens: usage?.tokens });
@@ -76,7 +97,7 @@ function supervise({ adapter, launch, usageFile, spentBefore, budgetUsd, timeout
   });
 }
 
-export async function runTask({ store, home, repo, contractPath = "task-contract.json", budgetUsd, maxAttempts = 3, timeoutMs = 15 * 60_000, model, adapter, log = () => {} }) {
+export async function runTask({ store, home, repo, contractPath = "task-contract.json", budgetUsd, maxAttempts = 3, timeoutMs = 15 * 60_000, model, adapter, image, credential, upstream, log = () => {} }) {
   if (!(budgetUsd > 0)) throw new Error("a budget above zero is required");
   if (!(Number.isInteger(maxAttempts) && maxAttempts > 0)) throw new Error("attempts must be a whole number above zero");
   const source = git(resolve(repo), "rev-parse", "--show-toplevel");
@@ -104,18 +125,20 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
   snapshot("read-tree", base);
 
   store.startRun({
-    run_id: runId, repo: source, task_id: contract.task_id, goal: contract.goal, contract: contractText,
+    sandbox: image, run_id: runId, repo: source, task_id: contract.task_id, goal: contract.goal, contract: contractText,
     contract_sha256: createHash("sha256").update(contractText).digest("hex"), base, vendor: adapter.name, model, budget_usd: budgetUsd, max_attempts: maxAttempts,
   });
-  const usageFile = join(dir, "usage.jsonl");
+  let usageFile = join(dir, "usage.jsonl");
   let server;
-  let child;
+  let sandbox;
+  let signalAgent;
   const interrupt = () => {
     try {
-      if (child) process.kill(-child.pid, "SIGKILL");
+      signalAgent?.("SIGKILL");
     } catch {
       // already gone
     }
+    sandbox?.close();
     store.endRun(runId, { state: "stopped", reason: "interrupted" });
     process.exit(130);
   };
@@ -128,8 +151,11 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
     return { runId, state, reason, spent, dir, ...rest };
   };
   try {
-    server = await startReceiver(usageFile, 0);
-    const { port } = server.address();
+    if (image) {
+      sandbox = await openSandbox({ runId, dir, work, credential, image, upstream, lifetimeMs: maxAttempts * (timeoutMs + 10 * 60_000) });
+      usageFile = sandbox.usageFile;
+    } else server = await startReceiver(usageFile, 0);
+    const port = server?.address().port;
     let feedback;
     let lastTree = git(ledger, "rev-parse", `${base}^{tree}`);
     for (let n = 1; n <= maxAttempts; n += 1) {
@@ -137,10 +163,10 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
       store.startAttempt({ attempt_id: attemptId, run_id: runId, n });
       log(`attempt ${n} of ${maxAttempts}, $${(budgetUsd - spent).toFixed(4)} left`);
       const result = await supervise({
-        adapter, usageFile, spentBefore: spent, budgetUsd, timeoutMs, onChild: (c) => { child = c; },
-        launch: { cwd: work, prompt: prompt(contract, existsSync(join(work, "TASK.md")), feedback), taskId: contract.task_id, attemptId, budgetUsd: Number((budgetUsd - spent).toFixed(6)), model, port, dir },
+        adapter, usageFile, spentBefore: spent, budgetUsd, timeoutMs, onChild: (stop) => { signalAgent = stop; },
+        launch: { cwd: work, prompt: prompt(contract, existsSync(join(work, "TASK.md")), feedback), taskId: contract.task_id, attemptId, budgetUsd: Number((budgetUsd - spent).toFixed(6)), model, port, dir, sandbox },
       });
-      child = undefined;
+      signalAgent = undefined;
       spent += result.usd ?? 0;
       const row = { exit_code: result.code, cost_usd: result.usd, ...(result.tokens ? { uncached_input: result.tokens.uncached_input, cache_read: result.tokens.cache_read, cache_write: result.tokens.cache_write, output: result.tokens.output } : {}) };
       const close = (extra) => store.endAttempt(attemptId, { ...row, ...extra });
@@ -148,8 +174,11 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
 
       if (result.stopped) { close(); return end("stopped", result.stopped); }
       // Without a cost there's no budget to enforce, so don't carry on.
-      if (result.usd === null) { close(); return end("stopped", "cost_unknown"); }
+      // The gateway counts model calls itself. More of them than telemetry reported means some spending wasn't counted.
+      if (result.usd === null || (sandbox && sandbox.calls() > adapter.calls(usageFile))) { close(); return end("stopped", "cost_unknown"); }
       if (result.code !== 0) { close(); return end("stopped", "agent_error"); }
+
+      if (hasNestedRepository(work)) { close(); return end("stopped", "nested_repository"); }
 
       // One commit on top of base, whatever the agent did with git in between.
       snapshot("add", "-A");
@@ -158,7 +187,7 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
       lastTree = tree;
       const head = git(ledger, "commit-tree", tree, "-p", base, "-m", `${contract.task_id}: ${contract.goal}`);
       git(ledger, "update-ref", `refs/ctl/${attemptId}`, head);
-      const verdict = verify({ repo: ledger, base, head, contractPath });
+      const verdict = verify({ repo: ledger, base, head, contractPath, image });
       const failed = verdict.checks.filter((c) => c.status !== "PASS");
       const files = { verdict: `${attemptId}.verdict.json`, diff: `${attemptId}.diff` };
       writeFileSync(join(dir, files.verdict), `${JSON.stringify(verdict, null, 2)}\n`);
@@ -182,6 +211,7 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
   } finally {
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", interrupt);
+    sandbox?.close();
     server?.closeAllConnections();
     server?.close();
   }

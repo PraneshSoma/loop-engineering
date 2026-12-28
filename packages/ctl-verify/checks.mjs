@@ -3,11 +3,12 @@
 // Inputs the agent could weaken (contract, pins, claims, acceptance tests) are read
 // from the BASE revision. What the change actually does (lockfile, diff) is read at HEAD.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { matchesGlob } from "../../tools/lib/task-contract.mjs";
+import { runInContainer } from "./container.mjs";
 import { changedFiles, git, isAncestor, listFiles, sha256, show, showJson } from "./git.mjs";
 
 // Files that change how an acceptance command runs without changing what it tests.
@@ -18,7 +19,8 @@ const EXEC_CONFIG_FILES = [".npmrc"];
 // routed into a packet, so writing one is allowed in every task's scope.
 const WRITEBACK_PATHS = ["context/proposed/**"];
 
-const TEST_LOG = pathToFileURL(join(import.meta.dirname, "test-log.mjs")).href;
+const TEST_LOG = join(import.meta.dirname, "test-log.mjs");
+const TIMEOUT_MS = 120_000;
 
 const majorOf = (version) => Number(String(version).replace(/^[^\d]*/, "").split(".")[0]);
 
@@ -158,52 +160,77 @@ export function checkPulls({ contract, packet, pulls }) {
   ];
 }
 
+// Writes inside the tree only. The change under test can contain links, and writing through one
+// would land wherever it points, outside the tree.
+function writeInside(root, path, text) {
+  const parts = path.split("/");
+  let at = root;
+  for (const [i, part] of parts.entries()) {
+    at = join(at, part);
+    const stat = lstatSync(at, { throwIfNoEntry: false });
+    if (stat && (i === parts.length - 1 || !stat.isDirectory())) rmSync(at, { recursive: true, force: true });
+    if (i < parts.length - 1) mkdirSync(at, { recursive: true });
+  }
+  writeFileSync(at, text, { flag: "wx" });
+}
+const isPlainFile = (path) => lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+
 // One revision checked out, with every protected file, npm script and npm config from BASE.
 function prepareTree({ repo, base, rev, contract, worktree }) {
   git(repo, ["worktree", "add", "--detach", "-q", worktree, rev]);
   const globs = contract.protected_paths ?? [];
   for (const path of listFiles(repo, base).filter((p) => globs.some((g) => matchesGlob(p, g)))) {
-    const target = join(worktree, path);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, show(repo, base, path));
+    writeInside(worktree, path, show(repo, base, path));
   }
   const basePkgText = show(repo, base, "package.json");
   const pkgPath = join(worktree, "package.json");
   if (basePkgText !== undefined) {
     let pkg;
     try {
-      pkg = existsSync(pkgPath) ? JSON.parse(readFileSync(pkgPath, "utf8")) : undefined;
+      pkg = isPlainFile(pkgPath) ? JSON.parse(readFileSync(pkgPath, "utf8")) : undefined;
     } catch {
       pkg = undefined;
     }
     if (pkg) {
       pkg.scripts = JSON.parse(basePkgText).scripts;
-      writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+      writeInside(worktree, "package.json", `${JSON.stringify(pkg, null, 2)}\n`);
     } else {
-      writeFileSync(pkgPath, basePkgText);
+      writeInside(worktree, "package.json", basePkgText);
     }
   }
   for (const file of EXEC_CONFIG_FILES) {
     const baseText = show(repo, base, file);
-    if (baseText === undefined) rmSync(join(worktree, file), { force: true });
-    else writeFileSync(join(worktree, file), baseText);
+    if (baseText === undefined) rmSync(join(worktree, file), { recursive: true, force: true });
+    else writeInside(worktree, file, baseText);
   }
 }
 
 // Runs one command and lists the node:test tests it finished. `tests` is empty for other test
 // runners, and `counted` is false when the project sets its own reporter: ours would clash.
-function runCommand({ command, worktree, dir, scripts }) {
-  const log = join(dir, "tests.ndjson");
-  rmSync(log, { force: true });
+function runCommand({ command, worktree, dir, scripts, image }) {
+  const out = join(dir, "out");
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out);
+  const log = join(out, "tests.ndjson");
   const counted = !/--test-reporter/.test(`${command} ${JSON.stringify(scripts)}`);
-  const env = acceptanceEnv(dir);
-  if (counted) Object.assign(env, { CTL_TEST_LOG: log, NODE_OPTIONS: `--test-reporter=${TEST_LOG}` });
-  const { status } = spawnSync("sh", ["-c", command], { cwd: worktree, encoding: "utf8", timeout: 120_000, env });
+  const env = image ? { HOME: "/tmp", TMPDIR: "/tmp", CI: "1" } : acceptanceEnv(dir);
+  if (counted) Object.assign(env, { CTL_TEST_LOG: log, NODE_OPTIONS: `--test-reporter=${pathToFileURL(TEST_LOG).href}` });
+  const status = image
+    ? runInContainer({ image, command, worktree, writable: [out], readable: [TEST_LOG], env, timeoutMs: TIMEOUT_MS })
+    : spawnSync("sh", ["-c", command], { cwd: worktree, encoding: "utf8", timeout: TIMEOUT_MS, env }).status;
   const root = realpathSync(worktree);
-  const tests = !existsSync(log) ? [] : readFileSync(log, "utf8").split("\n").filter(Boolean).map((line) => {
-    const { file, ...rest } = JSON.parse(line);
-    return { file: file ? relative(root, realpathSync(file)) : "", ...rest };
-  });
+  // The code under test can write this file, so a link, a pipe or nonsense in it counts as no tests.
+  let tests = [];
+  try {
+    if (isPlainFile(log)) {
+      tests = readFileSync(log, "utf8").split("\n").filter(Boolean).map((line) => {
+        const { file, ...rest } = JSON.parse(line);
+        return { file: file ? relative(root, realpathSync(file)) : "", ...rest };
+      });
+    }
+  } catch {
+    tests = [];
+  }
   return { status, tests };
 }
 
@@ -217,10 +244,10 @@ const tally = (tests) => {
 // Acceptance commands run against HEAD, with every protected file restored from BASE,
 // so an agent cannot pass by editing the tests that judge it. The same commands also run on
 // BASE, pass or fail, to list the protected tests: each must report a pass at HEAD.
-export function checkAcceptance({ repo, base, head, contract }) {
+export function checkAcceptance({ repo, base, head, contract, image }) {
   const criteria = (contract.acceptance ?? []).filter((a) => a.command);
   if (!criteria.length) return [];
-  const dir = mkdtempSync(join(tmpdir(), "ctl-verify-"));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "ctl-verify-")));
   const trees = { base: join(dir, "base"), head: join(dir, "wt") };
   const globs = contract.protected_paths ?? [];
   const scripts = showJson(repo, base, "package.json")?.scripts ?? {};
@@ -230,9 +257,9 @@ export function checkAcceptance({ repo, base, head, contract }) {
     return criteria.map(({ id, text, command }) => {
       const name = `acceptance:${id}`;
       // A file that ends early or fails to load reports itself as one test, named after its path.
-      const expected = tally(runCommand({ command, worktree: trees.base, dir, scripts }).tests
+      const expected = tally(runCommand({ command, worktree: trees.base, dir, scripts, image }).tests
         .filter((t) => !t.skipped && t.name !== t.file && globs.some((g) => matchesGlob(t.file, g))));
-      const { status, tests } = runCommand({ command, worktree: trees.head, dir, scripts });
+      const { status, tests } = runCommand({ command, worktree: trees.head, dir, scripts, image });
       if (status !== 0) return { name, status: "FAIL", detail: `${text}: exit ${status ?? "timeout"}` };
       const passed = tally(tests.filter((t) => t.passed && !t.skipped));
       const missing = [...expected].filter(([k, n]) => (passed.get(k) ?? 0) < n).map(([k]) => k);
@@ -241,16 +268,17 @@ export function checkAcceptance({ repo, base, head, contract }) {
       return { name, status: "PASS", detail: `${text} (${total ? `${total} protected test(s) ran` : "exit code only"})` };
     });
   } finally {
-    for (const tree of Object.values(trees)) git(repo, ["worktree", "remove", "--force", tree], { allowFail: true });
+    // Delete first, then prune: git shouldn't read a tree that code under test could write to.
     rmSync(dir, { recursive: true, force: true });
+    git(repo, ["worktree", "prune"], { allowFail: true });
   }
 }
 
 // Code the agent wrote runs here, so it gets an allow-listed environment: no API keys,
 // tokens or npm_* settings from the caller, and a throwaway HOME. This also drops an
 // inherited NODE_TEST_CONTEXT, which would make a nested `node --test` exit 0 on failure.
-// It is not a sandbox: the network and the filesystem are still reachable (CH-03), so code
-// written to attack the verifier could still forge the test log.
+// Without an image it is not a sandbox: the network and the filesystem are still reachable (CH-03).
+// Either way, code written to attack the verifier could still forge the test log.
 function acceptanceEnv(dir) {
   const home = join(dir, "home");
   const tmp = join(dir, "tmp");

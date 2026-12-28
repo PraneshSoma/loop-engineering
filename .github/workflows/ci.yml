@@ -16,3 +16,5 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+        env:
+          CTL_REQUIRE_DOCKER: "1" # fail, don't skip, the sandbox tests
