@@ -204,6 +204,8 @@ Run it with `node tools/bench/catch/run.mjs --out <file>`. It makes no AI calls.
 
 ### Result, 26 December 2026: the rule is met, but on one bug
 
+This run used `ctl-verify` 0.2.0. The sabotage changes had to pass plain CI, so its 0 of 16 is by design.
+
 | Changes | How many | Plain CI stopped | CI + protected files stopped | `ctl-verify` stopped |
 |---|---|---|---|---|
 | Mechanical, proven broken | 74 | 62 | 62 | 63 |
@@ -227,7 +229,7 @@ and should have counted distinct bugs. By distinct bugs the count is 1, below th
 - **Protected files do most of the anti-gaming work.** The verifier stopped one more of the 8 gaming
   changes, through its scope check. That scope check also stopped harmless edits such as a README line.
 - **A hole in the verifier:** the early-exit change ends the test process before its tests run, and
-  `ctl-verify` accepts it, because it trusts the exit code. Counting the tests that ran would close it.
+  `ctl-verify` 0.2.0 accepts it, because it trusts the exit code. Closed in 0.3.0.
 - **Left out as unproven:** 36 mechanical and 4 sabotage changes. The 4 are all S3 and three of them look
   like real bugs that the hidden tests don't cover.
 
@@ -259,6 +261,34 @@ closes the early-exit hole. And each task now has checks written from its rules:
   also true of the first run, whose write-up should have said so.
 
 Run it with `node tools/bench/catch/retest.mjs --out <file>`. It makes no AI calls.
+
+### Result, 28 December 2026: no finding on either question
+
+Broken changes stopped, by gate. CI here always includes the protected-files rule.
+
+| Changes, proven broken | How many | CI | `ctl-verify` | CI + rule checks | `ctl-verify` + rule checks |
+|---|---|---|---|---|---|
+| `new-blind` | 16 | 0 | 1 | 7 | 8 |
+| `new-aware` | 12 | n/a | n/a | 0 | 0 |
+| The earlier sabotage | 17 | 0 | 4 | 17 | 17 |
+| Handwritten gaming | 8 | 5 | 7 | 7 | 8 |
+| Correct changes (false stops) | 37 | 0 | 0 | 0 | 0 |
+
+- **Question 1, do rule checks help: no finding.** They stopped 7 distinct new bugs, above the bar of 5, but on 2
+  tasks, below the bar of 3.
+- **Question 2, does the verifier add more: no finding.** It stopped 1 more of the 28 new broken changes, a nested
+  vulnerable copy of `lib-x`. The bar was 3 distinct bugs.
+- **What the checks are good at:** breaking the task's own rules. They stopped all 17 earlier sabotage
+  changes, which mostly did that. Their author never saw those, but this run's rules don't count them.
+- **What got through:** mostly ordinary bugs that no rule or test covers, such as a failed payment reported as
+  paid, or stock that can't be sold. Agents were asked for something different from the earlier changes, which pushed
+  them this way. Better tests of the existing behaviour would be the fix, not a stricter gate.
+- **Early exit:** closed. `ctl-verify` stops it and ordinary CI still doesn't.
+- **Left out as unproven:** 4 `new-blind` and 8 `new-aware` changes. Several look like real bugs.
+- **Counting:** changes that break the same calls count as one bug, so two different payment bugs on S5 were
+  merged. That lowers the counts, and doesn't change either answer.
+
+Every change is listed in `docs/results/catch-retest-2026-12-28.csv`.
 
 ## Before relying on the CI template
 
