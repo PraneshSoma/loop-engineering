@@ -34,6 +34,9 @@ loop-engineering/
 │   └── loop.config.json     # tiers · budgets · guardrails · telemetry · economics
 ├── context/                 # Product · Engineering · Build Context + routing manifest
 ├── schemas/                 # pipeline_state · telemetry · audit_log (JSON Schema)
+├── packages/
+│   ├── accelerator/         # run one task under a budget, verify it, record the cost
+│   └── ctl-verify/          # the independent verifier
 ├── tools/
 │   ├── generate.mjs         # single source -> both modes
 │   └── build-context-packet.mjs # stage-scoped, content-hashed context routing
