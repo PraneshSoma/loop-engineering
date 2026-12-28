@@ -4,6 +4,7 @@
 //
 //   node packages/ctl-verify/cli.mjs --repo <path> --base <rev> --head <rev>
 //        [--contract task-contract.json] [--packet packet.json] [--pulls pulls.ndjson] [--out verdict.json]
+//        [--image <docker image>]   run acceptance commands in a container without network
 //
 // Exit codes: 0 VERIFIED, 2 any other verdict, 1 usage or runtime error.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -24,13 +25,13 @@ import {
 } from "./checks.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERIFIER_VERSION = "0.3.0";
+export const VERIFIER_VERSION = "0.4.0";
 
 function parseArgs(argv) {
   const args = { contract: "task-contract.json" };
   for (let i = 0; i < argv.length; i += 1) {
     const key = argv[i].replace(/^--/, "");
-    if (!["repo", "base", "head", "contract", "packet", "pulls", "out"].includes(key)) {
+    if (!["repo", "base", "head", "contract", "packet", "pulls", "out", "image"].includes(key)) {
       throw new Error(`Unknown argument: ${argv[i]}`);
     }
     args[key] = argv[++i];
@@ -56,7 +57,7 @@ const readPulls = (path) =>
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line));
 
-export function verify({ repo, base, head, contractPath = "task-contract.json", packet, pulls }) {
+export function verify({ repo, base, head, contractPath = "task-contract.json", packet, pulls, image }) {
   const baseCommit = resolveCommit(repo, base);
   const headCommit = resolveCommit(repo, head);
   const contractText = show(repo, baseCommit, contractPath);
@@ -65,7 +66,7 @@ export function verify({ repo, base, head, contractPath = "task-contract.json", 
   const errors = validateTaskContract(contract);
   if (errors.length) throw new Error(`Invalid contract at base: ${errors.join("; ")}`);
 
-  const ctx = { repo, base: baseCommit, head: headCommit, contract, packet, pulls };
+  const ctx = { repo, base: baseCommit, head: headCommit, contract, packet, pulls, image };
   const checks = [
     ...checkProtectedPaths(ctx),
     ...checkScope(ctx),
@@ -84,6 +85,7 @@ export function verify({ repo, base, head, contractPath = "task-contract.json", 
     contract: { path: contractPath, sha256: sha256(contractText), read_from: "base" },
     packet_cache_key: packet?.load_policy?.cache_key ?? null,
     verifier: { name: "ctl-verify", version: VERIFIER_VERSION, sha256: verifierDigest() },
+    sandbox: image ?? null,
     checks,
     overall: aggregate(checks),
     issued_at: new Date().toISOString(),
@@ -98,6 +100,7 @@ function main() {
     base: args.base,
     head: args.head,
     contractPath: args.contract,
+    image: args.image,
     packet: args.packet ? JSON.parse(readFileSync(args.packet, "utf8")) : undefined,
     pulls: args.pulls && existsSync(args.pulls) ? readPulls(args.pulls) : undefined,
   });
