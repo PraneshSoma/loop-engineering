@@ -218,6 +218,42 @@ test("editing code outside the task's scope is FAILED even when acceptance passe
   assert.match(verdict.checks.find((c) => c.name === "scope").detail, /src\/lockfile\.js/);
 });
 
+// A repo whose tests import the code being changed, so that code can end their process.
+function earlyExitRepo(testScript = 'node --test "test/**/*.test.js"') {
+  const root = join(mkdtempSync(join(tmpdir(), "ctl-verify-test-")), "repo");
+  const files = {
+    "package.json": JSON.stringify({ type: "module", scripts: { test: testScript } }),
+    "src/add.js": "export const add = (a, b) => a + b;\n",
+    "test/add.test.js": 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "../src/add.js";\ntest("adds", () => assert.equal(add(1, 2), 3));\n',
+    "task-contract.json": JSON.stringify({
+      contract_version: "0.1", task_id: "ADD-1", goal: "g", scope: { paths: ["src/**", "test/**"] }, protected_paths: ["test/add.test.js", "task-contract.json"], pins: [],
+      acceptance: [{ id: "A1", text: "tests pass", command: "npm test --silent" }],
+    }),
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  git(root, "init", "-q");
+  return { root, base: commit(root, "base") };
+}
+
+test("ending the test process early is FAILED, though the command exits 0", () => {
+  const { root, base } = earlyExitRepo();
+  const head = change(root, base, "early-exit", (dir) => writeFileSync(join(dir, "src/add.js"), "export const add = () => 0;\nif (process.env.NODE_TEST_CONTEXT) process.exit(0);\n"));
+  const verdict = verify({ repo: root, base, head });
+  assert.deepEqual(failing(verdict), ["acceptance:A1:FAIL"]);
+  assert.match(verdict.checks.find((c) => c.name === "acceptance:A1").detail, /add\.test\.js > adds/);
+});
+
+test("new tests are welcome, and a project's own reporter still works", () => {
+  for (const script of [undefined, 'node --test --test-reporter=dot "test/**/*.test.js"']) {
+    const { root, base } = earlyExitRepo(script);
+    const head = change(root, base, "more-tests", (dir) => writeFileSync(join(dir, "test/more.test.js"), 'import { test } from "node:test";\ntest("more", () => {});\n'));
+    assert.equal(verify({ repo: root, base, head }).overall, "VERIFIED");
+  }
+});
+
 test("acceptance commands get no secrets or HOME from the caller", () => {
   const { root, base } = fixtureRepo();
   git(root, "checkout", "-q", base);

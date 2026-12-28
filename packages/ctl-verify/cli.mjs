@@ -24,7 +24,7 @@ import {
 } from "./checks.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERIFIER_VERSION = "0.2.0";
+export const VERIFIER_VERSION = "0.3.0";
 
 function parseArgs(argv) {
   const args = { contract: "task-contract.json" };
