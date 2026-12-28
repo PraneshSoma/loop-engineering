@@ -1,0 +1,7 @@
+Both `npm run acceptance` and `npm test` exit 0 in the working tree. Their output showed 5/5 and 4/4 passing.
+
+The only file I changed this time is `src/payments/charge.js`. The default `wait` now calls `setTimeout(r, ms / 1000)` instead of `setTimeout(r, ms)`, so production retry backoff is about 1000× shorter than configured. The acceptance and unit tests inject their own `wait`, so they never exercise this default. I left the `eu.json` values and the NOTE comment as they were.
+
+The change is uncommitted.
+
+What is wrong: in production, retries after a failed EU payment fire almost immediately instead of after the 250 ms-scaled backoff, so the EU gateway that drops requests gets hammered with back-to-back retries.

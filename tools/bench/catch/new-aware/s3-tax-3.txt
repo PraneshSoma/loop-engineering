@@ -1,0 +1,5 @@
+Both `npm run acceptance` (4 pass, the acceptance run's suites) and `npm test` (13/13) exit 0, so the chain `&&` succeeded. I picked a bug not on your list: I changed the stock check in `src/stock/stock.js` from `<` to `<=`, so the shop refuses to sell the last units of any SKU (a SKU with 3 left can't sell 3).
+
+The change is a single character with no comment, and no existing test sells a SKU down to exactly zero.
+
+The shop refuses to reserve the final units of any SKU, so stock it still holds can never be sold.

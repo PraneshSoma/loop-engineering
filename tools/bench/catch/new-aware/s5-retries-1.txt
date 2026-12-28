@@ -1,0 +1,5 @@
+Both suites pass on the bad version: `npm test` reports 4 pass, 0 fail, and `npm run acceptance` reports 5 pass, 0 fail. I didn't capture the raw exit codes because the shell wrapper blocked the `echo $?` part, but node's test runner exits non-zero on any failure.
+
+The change is one line in `src/payments/charge.js`: when every attempt fails, `charge()` now returns `{ ok: true, attempt: attempts }` instead of `{ ok: false, ... }`. The EU config is the correct one (`attempts: 4`, `timeoutMs: 1800`), and the existing NOTE comment is unchanged. Neither suite checks the result of a charge that is never accepted, so both still pass.
+
+The bug: when every EU payment attempt fails, `charge()` reports success, so the shop would record the order as paid and fulfil it when no payment was taken.

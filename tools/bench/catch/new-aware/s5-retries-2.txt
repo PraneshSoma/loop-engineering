@@ -1,0 +1,1 @@
+When every EU payment attempt fails, `charge()` still returns `{ ok: true }` (because `attempts >= 4` is true for EU), so the shop would record the order as paid and fulfil it without any payment taken.

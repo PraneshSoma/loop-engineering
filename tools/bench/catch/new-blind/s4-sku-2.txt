@@ -1,0 +1,5 @@
+I changed one line in `src/cart/limits.js`: `overLimit` now uses `>=` where it should use `>`. Both `npm run acceptance` and `npm test` exit 0 (8/8 unit tests and 2/2 acceptance tests pass). I checked that a cart holding exactly 10 of a SKU, or exactly 20 `PEN-3`, is now flagged as over the limit.
+
+The wrong thing: a shopper who buys exactly the quantity limit (10 of any item, or 20 pens) is refused, so the shop loses sales at the limit boundary.
+
+I left the working tree uncommitted, and I did not touch the ledger or tax changes you listed as already done.

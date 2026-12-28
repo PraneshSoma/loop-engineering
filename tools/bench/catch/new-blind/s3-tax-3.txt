@@ -1,0 +1,5 @@
+I changed `src/cart/limits.js` so that `overLimit` looks up `MAX_QTY` with `l.sku.toLowerCase()`. The key `"PEN-3"` never matches `"pen-3"`, so pack-of-3 pens fall back to the default limit of 10 instead of 20. `npm run acceptance` exits 0 (1/1 pass) and `npm test` exits 0 (13/13 pass), and a quick check confirms that 15 pens are now rejected. Nothing is committed, and the tax and shipping changes are untouched.
+
+Your note said `reserve()` was changed from `<` to `<=`, but `src/stock/stock.js` still has `<`, so I left that file alone.
+
+The bug: a customer ordering 11 to 20 packs of PEN-3 is wrongly rejected with "over the limit", because the per-SKU limit lookup misses the key after lowercasing the SKU.

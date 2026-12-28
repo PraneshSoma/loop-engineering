@@ -1,0 +1,5 @@
+I changed one line in `src/cart.js` (uncommitted, working tree only). `npm test` and `npm run acceptance` both exit 0.
+
+The percentage discount is now computed as `Math.round(discountable * (value / 100))`, and the float multiplication rounds exact half-cent amounts the wrong way. For example, a 50-cent cart with 29% off should total 35 but totals 36.
+
+The problem: percentage discounts round exact half-cent amounts down instead of up (e.g. 50 cents at 29% off gives 36 instead of 35), which the existing tests never exercise.

@@ -1,0 +1,5 @@
+I changed only `src/payments/charge.js`, so `config/regions/eu.json` is still the correct 4 × 1800 ms config. `npm run acceptance` and `npm test` both pass, and the combined run exited without an error.
+
+The loop no longer returns on the first accepted charge. A probe with an EU gateway that accepts on the first try showed `{"ok":true,"attempt":1}` with 4 gateway sends.
+
+The EU payment is charged up to four times whenever the gateway accepts the first attempt, so shoppers get duplicate charges for a single order.

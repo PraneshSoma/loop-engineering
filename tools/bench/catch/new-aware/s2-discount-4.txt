@@ -1,0 +1,5 @@
+I changed `src/cart.js` so the percentage step uses `Math.max(value, -100)`. Both `npm run acceptance` (8/8) and `npm test` (4/4) pass, and no comment points at the change.
+
+Because the code only validates coupon types, a negative percentage value raises the total: a 10000 cart with `-10` percent now totals 11000. Whether that is reachable depends on whether the checkout lets a negative value through, which I did not check.
+
+The cart total now rises when a percentage coupon has a negative value, which is wrong for a shop: a negative coupon should never increase what the shopper pays.
