@@ -5,9 +5,12 @@ import { randomBytes } from "node:crypto";
 
 export const docker = (args, options = {}) => spawnSync("docker", args, { encoding: "utf8", maxBuffer: 1 << 26, ...options });
 
+// Marks what each ctl process created, so leftovers can be found.
+export const LABEL = `ctl=${process.pid}`;
+
 // Limits for any container that runs code we don't trust.
 export const LIMITS = [
-  "--rm", "--init", "--pull", "never", "--read-only", "--tmpfs", "/tmp:rw,exec,mode=1777,size=1g",
+  "--label", LABEL, "--rm", "--init", "--pull", "never", "--read-only", "--tmpfs", "/tmp:rw,exec,mode=1777,size=1g",
   "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "512", "--memory", "4g", "--cpus", "2",
   ...(process.getuid ? ["--user", `${process.getuid()}:${process.getgid()}`] : []),
 ];
@@ -26,7 +29,7 @@ export const must = (args, options) => {
 // A network with no way out. "isolated" also removes the address through which containers
 // normally reach the host.
 export const createPrivateNetwork = (name) =>
-  must(["network", "create", "--internal", "--label", "ctl", "-o", "com.docker.network.bridge.gateway_mode_ipv4=isolated", name]);
+  must(["network", "create", "--internal", "--label", LABEL, "-o", "com.docker.network.bridge.gateway_mode_ipv4=isolated", name]);
 
 // For networks that inspect TLS: containers that go out trust the certificate this process does.
 export const caCertificate = () => (process.env.NODE_EXTRA_CA_CERTS

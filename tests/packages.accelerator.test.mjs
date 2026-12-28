@@ -11,7 +11,7 @@ import { runTask } from "../packages/accelerator/run.mjs";
 import { dockerProblem, ensureImage } from "../packages/accelerator/sandbox/sandbox.mjs";
 import { openStore } from "../packages/accelerator/store.mjs";
 import { verify } from "../packages/ctl-verify/cli.mjs";
-import { docker } from "../packages/ctl-verify/container.mjs";
+import { LABEL, docker } from "../packages/ctl-verify/container.mjs";
 import { installDependencies } from "../packages/ctl-verify/dependencies.mjs";
 
 const problem = dockerProblem();
@@ -51,7 +51,10 @@ before(() => {
     `require("http").createServer((q, s) => { console.log(q.method, q.url); try { s.end(require("fs").readFileSync("/www" + q.url)); } catch { s.writeHead(404); s.end(); } }).listen(9000)`]);
   registry = `http://${docker(["inspect", "-f", "{{.NetworkSettings.Networks.bridge.IPAddress}}", server]).stdout.trim()}:9000`;
 });
-after(() => docker(["rm", "-f", server]));
+after(() => {
+  docker(["rm", "-f", server]);
+  if (!problem) assert.equal(docker(["ps", "-aq", "--filter", `label=${LABEL}`]).stdout + docker(["network", "ls", "-q", "--filter", `label=${LABEL}`]).stdout, "", "left behind");
+});
 
 const entry = (version, extra = {}) => ({ version, resolved: `https://registry.npmjs.org/tiny/-/tiny-${version}.tgz`, integrity: integrity[version], ...extra });
 const manifests = (version, extra) => ({

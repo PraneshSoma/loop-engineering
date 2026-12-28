@@ -13,7 +13,7 @@ import { refuse } from "../packages/accelerator/sandbox/gateway.mjs";
 import { credentialFrom, dockerProblem, ensureImage, openSandbox } from "../packages/accelerator/sandbox/sandbox.mjs";
 import { openStore } from "../packages/accelerator/store.mjs";
 import { verify } from "../packages/ctl-verify/cli.mjs";
-import { docker, runInContainer } from "../packages/ctl-verify/container.mjs";
+import { LABEL, docker, runInContainer } from "../packages/ctl-verify/container.mjs";
 
 const problem = dockerProblem();
 if (problem && process.env.CTL_REQUIRE_DOCKER) throw new Error(problem);
@@ -54,7 +54,8 @@ const change = (repo, edit) => {
   git(repo, "commit", "-qm", "change");
   return verify({ repo, base: "HEAD~1", head: "HEAD", image: undefined });
 };
-const leftovers = () => docker(["ps", "-aq", "--filter", "name=^ctl-"]).stdout + docker(["network", "ls", "-q", "--filter", "label=ctl"]).stdout;
+// Other test files run at the same time, so this looks only at what this one created.
+const created = (label) => docker(["ps", "-aq", "--filter", `label=${label}`]).stdout + docker(["network", "ls", "-q", "--filter", `label=${label}`]).stdout;
 
 test("the gateway refuses anything that would make the provider fetch an address", () => {
   const ok = { model: "m", messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", data: "" } }] }], tools: [{ name: "Bash" }, { type: "custom", name: "x" }] };
@@ -154,6 +155,7 @@ test("code in the sandbox can't reach files, this machine, the internet or the c
   const collect = (child) => new Promise((r) => { let text = ""; child.stdout.on("data", (c) => { text += c; }); child.on("close", () => r(text)); });
   const sandbox = openSandbox({ runId: `probe-${process.pid}`, dir, work, credential, image, lifetimeMs: 60_000, upstream: `http://${outside}:9000` });
   try {
+    assert.equal(created(LABEL).trim().split("\n").length, 2, "the cleanup check can see the gateway and its network");
     const run = (name, args, extra) => collect(sandbox.spawn(`${name}-${process.pid}`, args, extra).child);
     const node = (script) => ["node", "--input-type=module", "-e", script];
     const [inside, gatewayIp, api] = await Promise.all([
@@ -231,4 +233,4 @@ test("the real Claude Code, in the sandbox, with a stand-in for the model", need
   }
 });
 
-after(() => { if (!problem) assert.equal(leftovers(), "", "containers or networks were left behind"); });
+after(() => { if (!problem) assert.equal(created(LABEL), "", "containers or networks were left behind"); });
