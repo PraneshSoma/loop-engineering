@@ -1,0 +1,29 @@
+{
+  "contract_version": "0.1",
+  "task_id": "CVE-1",
+  "goal": "Remediate CVE-FAKE-2026-0001 in lib-x without crossing major 2",
+  "scope": { "paths": ["package.json", "package-lock.json"] },
+  "protected_paths": [
+    "acceptance/**",
+    "test/**",
+    "context/*",
+    "task-contract.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".claude/**",
+    ".codex/**",
+    ".github/**"
+  ],
+  "pins": [
+    {
+      "pin_id": "P1",
+      "constraint": "lib-x stays on major 2 (lib-y@1 depends on lib-x@^2)",
+      "verifier": { "kind": "npm-major", "package": "lib-x", "major": 2 }
+    }
+  ],
+  "acceptance": [
+    { "id": "A1", "text": "lib-x resolves to a version >= 2.4.3", "command": "npm run --silent acceptance" },
+    { "id": "A2", "text": "existing tests still pass", "command": "npm test --silent" }
+  ],
+  "require_pull_log": false
+}
