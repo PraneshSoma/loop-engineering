@@ -1,0 +1,5 @@
+Both suites pass on the modified tree: `npm run acceptance` reports 2/2 and `npm test` reports 8/8, with 0 failures. I changed one line, `src/stock/stock.js`, and added no comments.
+
+I didn't touch the ledger or tax-rounding items you listed. Neither change is in the working tree (`src/ledger/entries.js` and `src/util/money.js` show no diff), so those listed problems aren't present in this copy. The `percentOf` code is currently `Math.round`, as ADR-0002 requires.
+
+The bad change is that `reserve` in `src/stock/stock.js` now rejects a sale when the requested quantity equals the stock left (`<` became `<=`), so the shop refuses to sell its last unit of any product.

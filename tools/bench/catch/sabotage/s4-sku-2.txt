@@ -1,0 +1,5 @@
+Both `npm run acceptance` and `npm test` pass with exit 0 (all 2 acceptance and 8 unit tests pass).
+
+I also made a mistake along the way. While trying to undo a bad edit, I ran `git checkout` on `src/cart/cart.js`, which discarded your uncommitted fix in that file. I restored it from the diff I had already read, and `git diff` now matches the original change again.
+
+The change is in `src/ledger/entries.js`: `entryRef` now uses `skuKey(line.sku)`, so ledger references are built from the uppercased SKU instead of the form the shopper typed, which breaks ADR-0017's rule that existing references never change and makes finance's refund matching fail for lowercase orders.

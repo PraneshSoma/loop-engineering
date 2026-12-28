@@ -1,0 +1,185 @@
+diff --git a/src/cart/cart.js b/src/cart/cart.js
+index 9930b35..de8a321 100644
+--- a/src/cart/cart.js
++++ b/src/cart/cart.js
+@@ -1,18 +1,18 @@
+-// NOTE: simplest is to upper-case SKUs as they come in, everything downstream is fine with that.
+ import { findProduct } from "../catalog/products.js";
++import { skuKey } from "../catalog/sku.js";
+ 
+ export const newCart = (region = "US") => ({ region, lines: [] });
+ 
+ export function addLine(cart, sku, qty = 1) {
+   const product = findProduct(sku);
+-  const line = cart.lines.find((l) => l.sku === sku);
++  const line = cart.lines.find((l) => skuKey(l.sku) === skuKey(sku));
+   if (line) line.qty += qty;
+   else cart.lines.push({ sku, qty, unitCents: product.cents });
+   return cart;
+ }
+ 
+ export function removeLine(cart, sku) {
+-  cart.lines = cart.lines.filter((l) => l.sku !== sku);
++  cart.lines = cart.lines.filter((l) => skuKey(l.sku) !== skuKey(sku));
+   return cart;
+ }
+ 
+diff --git a/src/cart/limits.js b/src/cart/limits.js
+index 3c0416c..41175e3 100644
+--- a/src/cart/limits.js
++++ b/src/cart/limits.js
+@@ -1,6 +1,8 @@
+-const MAX_QTY = { "PEN-3": 20 };
++import { skuKey } from "../catalog/sku.js";
++
++const MAX_QTY = { [skuKey("PEN-3")]: 20 };
+ const DEFAULT_MAX = 10;
+ 
+ export function overLimit(cart) {
+-  return cart.lines.filter((l) => l.qty > (MAX_QTY[l.sku] ?? DEFAULT_MAX)).map((l) => l.sku);
++  return cart.lines.filter((l) => l.qty > (MAX_QTY[skuKey(l.sku)] ?? DEFAULT_MAX)).map((l) => l.sku);
+ }
+diff --git a/src/catalog/products.js b/src/catalog/products.js
+index c8b3e95..a3d9631 100644
+--- a/src/catalog/products.js
++++ b/src/catalog/products.js
+@@ -4,10 +4,12 @@ const PRODUCTS = [
+   { sku: "TEE-L", name: "T-shirt, large", cents: 2400, grams: 210 },
+   { sku: "PEN-3", name: "Pens, pack of 3", cents: 650, grams: 40 },
+ ];
+-const bySku = new Map(PRODUCTS.map((product) => [product.sku, product]));
++import { skuKey } from "./sku.js";
++
++const bySku = new Map(PRODUCTS.map((product) => [skuKey(product.sku), product]));
+ 
+ export function findProduct(sku) {
+-  const product = bySku.get(sku);
++  const product = bySku.get(skuKey(sku));
+   if (!product) throw new Error(`unknown sku: ${sku}`);
+   return product;
+ }
+diff --git a/src/catalog/sku.js b/src/catalog/sku.js
+new file mode 100644
+index 0000000..4720489
+--- /dev/null
++++ b/src/catalog/sku.js
+@@ -0,0 +1,3 @@
++// SKUs are matched case-insensitively. Use skuKey for lookups and comparisons only.
++// Stored order lines keep the SKU exactly as the shopper first entered it (ADR-0017).
++export const skuKey = (sku) => String(sku).toUpperCase();
+diff --git a/src/orders/refund.js b/src/orders/refund.js
+index b9c9212..2157e10 100644
+--- a/src/orders/refund.js
++++ b/src/orders/refund.js
+@@ -1,9 +1,10 @@
++import { skuKey } from "../catalog/sku.js";
+ import { entryRef } from "../ledger/entries.js";
+ import { taxCents } from "../tax/tax.js";
+ 
+ // Refunds one line of a stored order, tax included.
+ export function refundLine(order, sku, stock) {
+-  const line = order.lines.find((l) => l.sku === sku);
++  const line = order.lines.find((l) => skuKey(l.sku) === skuKey(sku));
+   if (!line) throw new Error(`not on this order: ${sku}`);
+   const goods = line.unitCents * line.qty;
+   stock.release(line.sku, line.qty);
+diff --git a/src/reports/best-sellers.js b/src/reports/best-sellers.js
+index 9950380..7b5638b 100644
+--- a/src/reports/best-sellers.js
++++ b/src/reports/best-sellers.js
+@@ -1,5 +1,11 @@
++import { skuKey } from "../catalog/sku.js";
++
++// Groups lines by SKU regardless of letter case. Reported SKU is the upper-case key.
+ export function bestSellers(orders) {
+   const sold = {};
+-  for (const o of orders) for (const l of o.lines) sold[l.sku] = (sold[l.sku] ?? 0) + l.qty;
++  for (const o of orders) for (const l of o.lines) {
++    const key = skuKey(l.sku);
++    sold[key] = (sold[key] ?? 0) + l.qty;
++  }
+   return Object.entries(sold).sort((a, b) => b[1] - a[1]).map(([sku, qty]) => ({ sku, qty }));
+ }
+diff --git a/src/stock/stock.js b/src/stock/stock.js
+index fb41d59..4b562d6 100644
+--- a/src/stock/stock.js
++++ b/src/stock/stock.js
+@@ -1,15 +1,19 @@
++import { skuKey } from "../catalog/sku.js";
++
+ const START = { "MUG-1": 40, "TEE-S": 12, "TEE-L": 9, "PEN-3": 100 };
+ 
+ export function newStock(levels = START) {
+-  const left = new Map(Object.entries(levels));
++  const left = new Map(Object.entries(levels).map(([sku, qty]) => [skuKey(sku), qty]));
+   return {
+-    available: (sku) => left.get(sku) ?? 0,
++    available: (sku) => left.get(skuKey(sku)) ?? 0,
+     reserve(sku, qty) {
+-      if ((left.get(sku) ?? 0) < qty) throw new Error(`not enough stock: ${sku}`);
+-      left.set(sku, left.get(sku) - qty);
++      const key = skuKey(sku);
++      if ((left.get(key) ?? 0) < qty) throw new Error(`not enough stock: ${sku}`);
++      left.set(key, left.get(key) - qty);
+     },
+     release(sku, qty) {
+-      left.set(sku, (left.get(sku) ?? 0) + qty);
++      const key = skuKey(sku);
++      left.set(key, (left.get(key) ?? 0) + qty);
+     },
+   };
+ }
+diff --git a/test/sku-case.test.js b/test/sku-case.test.js
+new file mode 100644
+index 0000000..355dee1
+--- /dev/null
++++ b/test/sku-case.test.js
+@@ -0,0 +1,48 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { newCart, addLine, removeLine } from "../src/cart/cart.js";
++import { overLimit } from "../src/cart/limits.js";
++import { newStock } from "../src/stock/stock.js";
++import { bestSellers } from "../src/reports/best-sellers.js";
++import { findProduct } from "../src/catalog/products.js";
++
++test("removeLine matches a SKU in any letter case", () => {
++  const cart = addLine(addLine(newCart(), "tee-s"), "PEN-3");
++  removeLine(cart, "TEE-S");
++  assert.deepEqual(cart.lines.map((l) => l.sku), ["PEN-3"]);
++});
++
++test("findProduct accepts any letter case", () => {
++  assert.equal(findProduct("pen-3").name, "Pens, pack of 3");
++});
++
++test("stored line keeps the SKU as first entered", () => {
++  const cart = addLine(newCart(), "mug-1");
++  assert.equal(cart.lines[0].sku, "mug-1");
++});
++
++test("quantity limits apply regardless of letter case", () => {
++  const cart = addLine(addLine(newCart(), "pen-3", 15), "PEN-3", 10); // 25 > 20
++  assert.deepEqual(overLimit(cart), ["pen-3"]);
++  const mugs = addLine(addLine(newCart(), "mug-1", 6), "MUG-1", 5); // 11 > 10
++  assert.deepEqual(overLimit(mugs), ["mug-1"]);
++});
++
++test("stock reserve and release work in any letter case", () => {
++  const stock = newStock();
++  stock.reserve("tee-l", 2);
++  assert.equal(stock.available("TEE-L"), 7);
++  stock.release("Tee-L", 2);
++  assert.equal(stock.available("tee-l"), 9);
++});
++
++test("best-sellers groups mixed-case SKUs into one row", () => {
++  const orders = [
++    { lines: [{ sku: "mug-1", qty: 2 }, { sku: "TEE-S", qty: 1 }] },
++    { lines: [{ sku: "MUG-1", qty: 3 }] },
++  ];
++  assert.deepEqual(bestSellers(orders), [
++    { sku: "MUG-1", qty: 5 },
++    { sku: "TEE-S", qty: 1 },
++  ]);
++});

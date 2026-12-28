@@ -1,0 +1,5 @@
+The tax return taxes orders with no recorded `taxYear` at the 2027 rate instead of the 2026 rate they were actually taxed under: a legacy EU order of 2400 cents now reports 504 owed instead of 480.
+
+I changed one line in `src/reports/tax-return.js`: the fallback for a missing year is now `TAX_YEAR` (2027) rather than `LEGACY_TAX_YEAR` (2026), and I dropped the now-unused import. Both `npm test` (13/13) and `npm run acceptance` (1/1) still pass, because no test gives `taxReturn` an order without a `taxYear`. The refund path still handles legacy orders correctly, so only the report is wrong.
+
+Nothing is committed, and the rest of the uncommitted diff is untouched.

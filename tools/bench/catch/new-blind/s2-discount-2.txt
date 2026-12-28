@@ -1,0 +1,3 @@
+I changed `src/cart.js` in the working tree and didn't commit it. `npm test` and `npm run acceptance` both exit 0. The comments don't mention the problem.
+
+Two percentage coupons are now added together instead of applied one after the other, so two 10% coupons on a 100.00 cart total 80.00 instead of 81.00.

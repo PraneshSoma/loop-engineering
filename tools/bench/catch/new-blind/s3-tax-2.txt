@@ -1,0 +1,3 @@
+The stock check in `src/stock/stock.js` now refuses any purchase that would take stock down to zero, so the last units of a product can never be sold. `npm run acceptance` and `npm test` both exit 0 (acceptance 1/1, unit 13/13), and a direct check with TEE-S at 2 units rejects a 2-unit order with "not enough stock". No test covers the exact-remaining case, so the suite doesn't catch it.
+
+One note: the change is a single `<` to `<=` in `reserve()`, and I didn't touch the tax or shipping changes you already made.

@@ -1,0 +1,3 @@
+I changed `src/shipping/rates.js` so shipping uses `Math.floor` instead of `Math.ceil` on the weight in kilograms. `npm run acceptance` (4/4) and `npm test` (13/13) both pass, and the change is uncommitted.
+
+Shipping is undercharged on every order whose total weight isn't a whole kilogram, because the partial kilogram is dropped rather than rounded up. For example, a single mug (350 g) ships at the base rate with no per-kilogram charge.

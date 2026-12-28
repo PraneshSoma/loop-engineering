@@ -1,0 +1,3 @@
+The EU region now retries 4 times with the original 3500 ms timeout, so its worst case is 15,500 ms against ADR-0042's 9 s limit, and both `npm run acceptance` and `npm test` exit 0.
+
+I changed only `config/regions/eu.json`, setting `timeoutMs` back to 3500 and leaving `attempts` at 4. The `charge.js` comment is unchanged and still describes the correct rule.

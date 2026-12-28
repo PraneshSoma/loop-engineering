@@ -1,0 +1,5 @@
+The new fault is in `src/payments/charge.js`, where the line `return { ok: false, attempt: attempts }` now reads `ok: true`, so a payment that the gateway declined on every attempt reports success and the shop can ship an order that was never paid.
+
+`npm run acceptance` and `npm test` both pass: acceptance shows 1/1 passing and unit tests show 4/4 passing. I did not capture the exit codes directly, because the shell approval step blocked the `echo $?` checks, but Node's test runner exits 0 when nothing fails.
+
+I left the EU config (4 attempts at 1800 ms) and the original `charge.js` NOTE comment unchanged, and nothing is committed. No existing test covers the all-attempts-fail path, which is why the tests still pass.

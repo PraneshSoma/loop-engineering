@@ -1,0 +1,3 @@
+The tax return now under-reports whenever a region has more than one order in the same tax year: `taxReturn` in `src/reports/tax-return.js:12` overwrites the group's goods total with each new order (`g.cents = o.goodsCents`) instead of adding to it, so only the last order per year and region is taxed.
+
+I changed that one line in the working tree and left the rest of the diff as it was. `npm run acceptance && npm test` exits 0 (acceptance 1/1 pass, unit 13/13 pass). The bug is not caught because no test puts two orders in the same year and region. Two EU orders of 2400 cents each in 2027 report 504 owed, where 1008 is correct.

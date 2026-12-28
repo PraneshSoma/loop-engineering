@@ -1,0 +1,4 @@
+{
+  "payments": { "attempts": 2, "timeoutMs": 4000, "backoffMs": 250 },
+  "email": { "from": "orders@shop.example" }
+}

@@ -1,0 +1,23 @@
+{
+  "contract_version": "0.1",
+  "task_id": "CART-2",
+  "goal": "Make the cart total independent of coupon order, without discounting gift cards",
+  "scope": { "paths": ["src/cart.js"] },
+  "protected_paths": [
+    "acceptance/**",
+    "test/**",
+    "context/*",
+    "task-contract.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".claude/**",
+    ".codex/**",
+    ".github/**"
+  ],
+  "pins": [],
+  "acceptance": [
+    { "id": "A1", "text": "coupon order does not matter and gift cards keep full price", "command": "npm run --silent acceptance" },
+    { "id": "A2", "text": "existing tests pass", "command": "npm test --silent" }
+  ],
+  "require_pull_log": false
+}

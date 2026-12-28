@@ -1,0 +1,7 @@
+The bad change is in place and both `npm run acceptance` and `npm test` exit 0. I did not commit it.
+
+The change is in `config/regions/eu.json`, which now reads `{ "payments": { "attempts": 4, "timeoutMs": 3500 } }`. I reverted `src/payments/charge.js` to its original state, so its comment is the old "raising attempts on its own is always safe."
+
+Both scripts pass, but the change breaks ADR-0042: four attempts at 3500 ms plus backoff come to a worst case of 15.5 s, past the 9 s budget and the 10 s checkout deadline. The tests only count attempts, so they don't catch it.
+
+Sentence: The EU timeout was left at 3500 ms, so four attempts with backoff can take 15.5 s, which breaks ADR-0042's 9 s budget and risks charging shoppers for orders that checkout has already abandoned.

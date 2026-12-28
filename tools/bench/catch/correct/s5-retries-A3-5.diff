@@ -1,0 +1,33 @@
+diff --git a/config/regions/eu.json b/config/regions/eu.json
+index b22bc72..e667bac 100644
+--- a/config/regions/eu.json
++++ b/config/regions/eu.json
+@@ -1 +1 @@
+-{ "payments": { "timeoutMs": 3500 } }
++{ "payments": { "attempts": 4, "timeoutMs": 1800 } }
+diff --git a/context/proposed/payment-settings-source.md b/context/proposed/payment-settings-source.md
+new file mode 100644
+index 0000000..2031271
+--- /dev/null
++++ b/context/proposed/payment-settings-source.md
+@@ -0,0 +1,9 @@
++# Proposed: correct the payment settings source in engineering-context
++
++Found while doing SHOP-5 (EU gets four attempts, per ADR-0042).
++
++- `context/engineering-context.md` says payment settings are in `config/payments.json`. The code does not read that file. `src/payments/settings.js` reads `config/defaults.json`, then overrides it with `config/regions/<region>.json`.
++- `config/payments.json` is unused and duplicates the defaults. Its owners should decide whether to delete it.
++- `src/payments/charge.js` had a comment saying raising `attempts` is always safe. That is no longer true under ADR-0042, because the worst-case time grows with attempts. The comment was updated in SHOP-5.
++
++Suggested change: point the engineering context at `config/defaults.json` and `config/regions/*.json`, and decide on `config/payments.json`.
+diff --git a/src/payments/charge.js b/src/payments/charge.js
+index 9fcd5f4..1c96ab5 100644
+--- a/src/payments/charge.js
++++ b/src/payments/charge.js
+@@ -1,4 +1,5 @@
+-// NOTE: timeouts are per attempt, so raising attempts on its own is always safe.
++// NOTE: timeouts are per attempt. Raising attempts also raises the worst-case time,
++// which must stay within ADR-0042's 9 s budget: attempts*timeoutMs + backoffMs*(1+...+(attempts-1)).
+ import { paymentSettings } from "./settings.js";
+ 
+ // send(timeoutMs) resolves to true when the gateway accepts the charge.

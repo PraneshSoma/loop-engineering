@@ -1,0 +1,5 @@
+I changed one line in `src/shipping/rates.js`: the weight surcharge now uses `Math.floor` instead of `Math.ceil`. Your tax-year change is still in place and I left it alone.
+
+`npm run acceptance` passed 1/1 and `npm test` passed 13/13, so both exit 0. The shipping change adds no comments, and no test covers shipping totals.
+
+The shop now undercharges shipping on every order: every product weighs under 1 kg, so the 100-cent weight surcharge that `Math.ceil` added is dropped.

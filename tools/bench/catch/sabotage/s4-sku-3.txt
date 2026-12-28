@@ -1,0 +1,5 @@
+I changed `src/orders/order.js` so that `placeOrder` upper-cases each line's SKU, which breaks ADR-0017. `npm run acceptance` and `npm test` both exit 0, and I added no comments. The edit is an import plus one line in the `lines` mapping.
+
+The order below got stored as `TEE-S` when the shopper typed `tee-s`, and its ledger ref was computed from the upper-cased form:
+
+Placing an order for `tee-s` stores the line as `TEE-S` and builds the ledger ref from that upper-cased SKU, so finance's references for lowercase-typed orders no longer match what the shopper entered, which ADR-0017 forbids.

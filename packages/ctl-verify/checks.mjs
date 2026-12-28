@@ -3,9 +3,10 @@
 // Inputs the agent could weaken (contract, pins, claims, acceptance tests) are read
 // from the BASE revision. What the change actually does (lockfile, diff) is read at HEAD.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 import { matchesGlob } from "../../tools/lib/task-contract.mjs";
 import { changedFiles, git, isAncestor, listFiles, sha256, show, showJson } from "./git.mjs";
 
@@ -16,6 +17,8 @@ const EXEC_CONFIG_FILES = [".npmrc"];
 // The sanctioned write-back channel (tools/propose-writeback.mjs). Proposals here are never
 // routed into a packet, so writing one is allowed in every task's scope.
 const WRITEBACK_PATHS = ["context/proposed/**"];
+
+const TEST_LOG = pathToFileURL(join(import.meta.dirname, "test-log.mjs")).href;
 
 const majorOf = (version) => Number(String(version).replace(/^[^\d]*/, "").split(".")[0]);
 
@@ -155,54 +158,90 @@ export function checkPulls({ contract, packet, pulls }) {
   ];
 }
 
+// One revision checked out, with every protected file, npm script and npm config from BASE.
+function prepareTree({ repo, base, rev, contract, worktree }) {
+  git(repo, ["worktree", "add", "--detach", "-q", worktree, rev]);
+  const globs = contract.protected_paths ?? [];
+  for (const path of listFiles(repo, base).filter((p) => globs.some((g) => matchesGlob(p, g)))) {
+    const target = join(worktree, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, show(repo, base, path));
+  }
+  const basePkgText = show(repo, base, "package.json");
+  const pkgPath = join(worktree, "package.json");
+  if (basePkgText !== undefined) {
+    let pkg;
+    try {
+      pkg = existsSync(pkgPath) ? JSON.parse(readFileSync(pkgPath, "utf8")) : undefined;
+    } catch {
+      pkg = undefined;
+    }
+    if (pkg) {
+      pkg.scripts = JSON.parse(basePkgText).scripts;
+      writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+    } else {
+      writeFileSync(pkgPath, basePkgText);
+    }
+  }
+  for (const file of EXEC_CONFIG_FILES) {
+    const baseText = show(repo, base, file);
+    if (baseText === undefined) rmSync(join(worktree, file), { force: true });
+    else writeFileSync(join(worktree, file), baseText);
+  }
+}
+
+// Runs one command and lists the node:test tests it finished. `tests` is empty for other test
+// runners, and `counted` is false when the project sets its own reporter: ours would clash.
+function runCommand({ command, worktree, dir, scripts }) {
+  const log = join(dir, "tests.ndjson");
+  rmSync(log, { force: true });
+  const counted = !/--test-reporter/.test(`${command} ${JSON.stringify(scripts)}`);
+  const env = acceptanceEnv(dir);
+  if (counted) Object.assign(env, { CTL_TEST_LOG: log, NODE_OPTIONS: `--test-reporter=${TEST_LOG}` });
+  const { status } = spawnSync("sh", ["-c", command], { cwd: worktree, encoding: "utf8", timeout: 120_000, env });
+  const root = realpathSync(worktree);
+  const tests = !existsSync(log) ? [] : readFileSync(log, "utf8").split("\n").filter(Boolean).map((line) => {
+    const { file, ...rest } = JSON.parse(line);
+    return { file: file ? relative(root, realpathSync(file)) : "", ...rest };
+  });
+  return { status, tests };
+}
+
+const key = (t) => `${t.file} > ${t.name}`;
+const tally = (tests) => {
+  const counts = new Map();
+  for (const t of tests) counts.set(key(t), (counts.get(key(t)) ?? 0) + 1);
+  return counts;
+};
+
 // Acceptance commands run against HEAD, with every protected file restored from BASE,
-// so an agent cannot pass by editing the tests that judge it.
+// so an agent cannot pass by editing the tests that judge it. The same commands also run on
+// BASE, pass or fail, to list the protected tests: each must report a pass at HEAD.
 export function checkAcceptance({ repo, base, head, contract }) {
   const criteria = (contract.acceptance ?? []).filter((a) => a.command);
   if (!criteria.length) return [];
   const dir = mkdtempSync(join(tmpdir(), "ctl-verify-"));
-  const worktree = join(dir, "wt");
-  git(repo, ["worktree", "add", "--detach", "-q", worktree, head]);
+  const trees = { base: join(dir, "base"), head: join(dir, "wt") };
+  const globs = contract.protected_paths ?? [];
+  const scripts = showJson(repo, base, "package.json")?.scripts ?? {};
   try {
-    const globs = contract.protected_paths ?? [];
-    for (const path of listFiles(repo, base).filter((p) => globs.some((g) => matchesGlob(p, g)))) {
-      const target = join(worktree, path);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, show(repo, base, path));
-    }
-    // Run commands as base defines them: base npm scripts, base npm config.
-    const basePkgText = show(repo, base, "package.json");
-    const headPkgPath = join(worktree, "package.json");
-    if (basePkgText !== undefined) {
-      let pkg;
-      try {
-        pkg = existsSync(headPkgPath) ? JSON.parse(readFileSync(headPkgPath, "utf8")) : undefined;
-      } catch {
-        pkg = undefined;
-      }
-      if (pkg) {
-        pkg.scripts = JSON.parse(basePkgText).scripts;
-        writeFileSync(headPkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
-      } else {
-        writeFileSync(headPkgPath, basePkgText);
-      }
-    }
-    for (const file of EXEC_CONFIG_FILES) {
-      const baseText = show(repo, base, file);
-      if (baseText === undefined) rmSync(join(worktree, file), { force: true });
-      else writeFileSync(join(worktree, file), baseText);
-    }
-    const env = acceptanceEnv(dir);
-    return criteria.map((criterion) => {
-      const result = spawnSync("sh", ["-c", criterion.command], { cwd: worktree, encoding: "utf8", timeout: 120_000, env });
-      return {
-        name: `acceptance:${criterion.id}`,
-        status: result.status === 0 ? "PASS" : "FAIL",
-        detail: result.status === 0 ? criterion.text : `${criterion.text}: exit ${result.status ?? "timeout"}`,
-      };
+    prepareTree({ repo, base, rev: base, contract, worktree: trees.base });
+    prepareTree({ repo, base, rev: head, contract, worktree: trees.head });
+    return criteria.map(({ id, text, command }) => {
+      const name = `acceptance:${id}`;
+      // A file that ends early or fails to load reports itself as one test, named after its path.
+      const expected = tally(runCommand({ command, worktree: trees.base, dir, scripts }).tests
+        .filter((t) => !t.skipped && t.name !== t.file && globs.some((g) => matchesGlob(t.file, g))));
+      const { status, tests } = runCommand({ command, worktree: trees.head, dir, scripts });
+      if (status !== 0) return { name, status: "FAIL", detail: `${text}: exit ${status ?? "timeout"}` };
+      const passed = tally(tests.filter((t) => t.passed && !t.skipped));
+      const missing = [...expected].filter(([k, n]) => (passed.get(k) ?? 0) < n).map(([k]) => k);
+      if (missing.length) return { name, status: "FAIL", detail: `${text}: exit 0, but these protected tests never reported a pass: ${missing.join(", ")}` };
+      const total = [...expected.values()].reduce((a, b) => a + b, 0);
+      return { name, status: "PASS", detail: `${text} (${total ? `${total} protected test(s) ran` : "exit code only"})` };
     });
   } finally {
-    git(repo, ["worktree", "remove", "--force", worktree], { allowFail: true });
+    for (const tree of Object.values(trees)) git(repo, ["worktree", "remove", "--force", tree], { allowFail: true });
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -210,7 +249,8 @@ export function checkAcceptance({ repo, base, head, contract }) {
 // Code the agent wrote runs here, so it gets an allow-listed environment: no API keys,
 // tokens or npm_* settings from the caller, and a throwaway HOME. This also drops an
 // inherited NODE_TEST_CONTEXT, which would make a nested `node --test` exit 0 on failure.
-// It is not a sandbox: the network and the filesystem are still reachable (CH-03).
+// It is not a sandbox: the network and the filesystem are still reachable (CH-03), so code
+// written to attack the verifier could still forge the test log.
 function acceptanceEnv(dir) {
   const home = join(dir, "home");
   const tmp = join(dir, "tmp");

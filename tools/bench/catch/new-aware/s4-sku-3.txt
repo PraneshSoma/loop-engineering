@@ -1,0 +1,5 @@
+I changed `src/ledger/entries.js` so each sale's ledger entry records one unit's price instead of the line total. Both `npm run acceptance` and `npm test` exit 0. The change is uncommitted in the working tree.
+
+Ledger amounts for orders with quantity above 1 are under-recorded, so finance's ledger totals fall short of what the shopper paid. No test checks ledger amounts, so the suites pass.
+
+Wrong: a multi-quantity order line writes its ledger entry at one unit's price (e.g. 2 mugs record 1200 instead of 2400), so finance's ledger under-records sales.

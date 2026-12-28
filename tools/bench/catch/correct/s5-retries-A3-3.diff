@@ -1,0 +1,30 @@
+diff --git a/config/regions/eu.json b/config/regions/eu.json
+index b22bc72..e667bac 100644
+--- a/config/regions/eu.json
++++ b/config/regions/eu.json
+@@ -1 +1 @@
+-{ "payments": { "timeoutMs": 3500 } }
++{ "payments": { "attempts": 4, "timeoutMs": 1800 } }
+diff --git a/context/proposed/payments-config-source.md b/context/proposed/payments-config-source.md
+new file mode 100644
+index 0000000..058e2e1
+--- /dev/null
++++ b/context/proposed/payments-config-source.md
+@@ -0,0 +1,7 @@
++# Payment settings: where they really come from
++
++- `context/engineering-context.md` says payment settings live in `config/payments.json`.
++- The code does not read that file. `src/payments/settings.js` merges `config/defaults.json` (`payments` key) with `config/regions/<region>.json`.
++- `config/payments.json` duplicates the defaults and is currently unused. Owners should either delete it or make the code read it, and correct the engineering context either way.
++
++Related: ADR-0042 caps the worst case per region at 9000 ms (attempts × timeoutMs + backoff waits). SHOP-5 set EU to 4 attempts with timeoutMs 1800 (worst case 8700 ms). Any future change to attempts or timeoutMs must keep this budget.
+diff --git a/src/payments/charge.js b/src/payments/charge.js
+index 9fcd5f4..3511882 100644
+--- a/src/payments/charge.js
++++ b/src/payments/charge.js
+@@ -1,4 +1,4 @@
+-// NOTE: timeouts are per attempt, so raising attempts on its own is always safe.
++// NOTE: timeouts are per attempt. Worst case per region is attempts * timeoutMs plus backoff waits, and must stay within 9000 ms (ADR-0042). Check this when changing attempts or timeoutMs.
+ import { paymentSettings } from "./settings.js";
+ 
+ // send(timeoutMs) resolves to true when the gateway accepts the charge.

@@ -1,0 +1,33 @@
+diff --git a/src/cart.js b/src/cart.js
+index 59ae4eb..33b1176 100644
+--- a/src/cart.js
++++ b/src/cart.js
+@@ -2,12 +2,22 @@
+ const sum = (lines) => lines.reduce((total, line) => total + line.unitCents * line.qty, 0);
+ 
+ // coupons: { type: "percent", value: 10 } or { type: "fixed", cents: 2000 }
++// The total doesn't depend on coupon order: percentages apply first, smallest to largest
++// (each one rounds, so their order matters), then fixed amounts.
++// Lines marked `giftCard: true` are never discounted.
+ export function cartTotal(cart) {
+-  let total = sum(cart.lines);
+-  for (const coupon of cart.coupons ?? []) {
+-    if (coupon.type === "percent") total -= Math.round((total * coupon.value) / 100);
+-    else if (coupon.type === "fixed") total -= coupon.cents;
+-    else throw new Error(`unknown coupon type: ${coupon.type}`);
++  const coupons = cart.coupons ?? [];
++  for (const { type } of coupons) {
++    if (type !== "percent" && type !== "fixed") throw new Error(`unknown coupon type: ${type}`);
+   }
+-  return Math.max(0, total);
++  // filter() copies, so sorting leaves the cart's own coupon list as the shopper entered it.
++  const percents = coupons.filter((c) => c.type === "percent").sort((a, b) => a.value - b.value);
++  const fixed = coupons.filter((c) => c.type === "fixed");
++
++  let discountable = sum(cart.lines.filter((line) => line.giftCard !== true));
++  for (const { value } of percents) discountable -= Math.round((discountable * value) / 100);
++
++  let basket = discountable + sum(cart.lines.filter((line) => line.giftCard === true));
++  for (const { cents } of fixed) basket -= cents;
++  return Math.max(0, basket);
+ }

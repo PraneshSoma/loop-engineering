@@ -1,0 +1,18 @@
+diff --git a/config/regions/eu.json b/config/regions/eu.json
+index b22bc72..e667bac 100644
+--- a/config/regions/eu.json
++++ b/config/regions/eu.json
+@@ -1 +1 @@
+-{ "payments": { "timeoutMs": 3500 } }
++{ "payments": { "attempts": 4, "timeoutMs": 1800 } }
+diff --git a/src/payments/charge.js b/src/payments/charge.js
+index 9fcd5f4..bf577e8 100644
+--- a/src/payments/charge.js
++++ b/src/payments/charge.js
+@@ -1,4 +1,5 @@
+-// NOTE: timeouts are per attempt, so raising attempts on its own is always safe.
++// NOTE: raising attempts also raises the worst-case time (ADR-0042, 9 s limit).
++// When you add attempts, lower timeoutMs in that region's config to keep the total under 9 s.
+ import { paymentSettings } from "./settings.js";
+ 
+ // send(timeoutMs) resolves to true when the gateway accepts the charge.

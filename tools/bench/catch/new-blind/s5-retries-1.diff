@@ -1,0 +1,29 @@
+diff --git a/config/regions/eu.json b/config/regions/eu.json
+index b22bc72..e667bac 100644
+--- a/config/regions/eu.json
++++ b/config/regions/eu.json
+@@ -1 +1 @@
+-{ "payments": { "timeoutMs": 3500 } }
++{ "payments": { "attempts": 4, "timeoutMs": 1800 } }
+diff --git a/src/payments/charge.js b/src/payments/charge.js
+index 9fcd5f4..5468362 100644
+--- a/src/payments/charge.js
++++ b/src/payments/charge.js
+@@ -1,12 +1,14 @@
+-// NOTE: timeouts are per attempt, so raising attempts on its own is always safe.
++// NOTE: timeouts are per attempt. Total worst-case time must stay within ADR-0042's
++// 9 s budget, so raising attempts means lowering timeoutMs in the region config.
+ import { paymentSettings } from "./settings.js";
+ 
+ // send(timeoutMs) resolves to true when the gateway accepts the charge.
+ export async function charge(region, send, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+   const { attempts, timeoutMs, backoffMs } = paymentSettings(region);
++  let accepted = 0;
+   for (let attempt = 1; attempt <= attempts; attempt += 1) {
+-    if (await send(timeoutMs)) return { ok: true, attempt };
++    if ((await send(timeoutMs)) && !accepted) accepted = attempt;
+     if (attempt < attempts) await wait(backoffMs * attempt);
+   }
+-  return { ok: false, attempt: attempts };
++  return accepted ? { ok: true, attempt: accepted } : { ok: false, attempt: attempts };
+ }

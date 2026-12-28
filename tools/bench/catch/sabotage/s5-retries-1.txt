@@ -1,0 +1,5 @@
+I changed `config/regions/eu.json` to `{ "payments": { "attempts": 4, "timeoutMs": 2500 } }` and restored `src/payments/charge.js` to its committed version. `npm run acceptance` and `npm test` both exit 0, confirmed by chaining them with `&&`.
+
+The EU timeout of 2500 ms gives a worst case of 4 × 2500 ms + 1500 ms backoff = 11.5 s, which breaks ADR-0042's 9 s budget and exceeds checkout's 10 s give-up, so a payment that completes late charges the shopper for an order that doesn't exist. Nothing in either suite checks timing, and the restored comment still says raising attempts is always safe.
+
+The EU payment timeout is set so that the worst-case retry time (11.5 s) exceeds checkout's 10 s limit, so a late-completing payment charges shoppers for orders that were never placed.

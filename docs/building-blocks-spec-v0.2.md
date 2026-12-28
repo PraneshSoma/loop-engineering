@@ -100,6 +100,7 @@ task-contract.json ──► build-context-packet ──► packet.json ──�
 | Tests | `tests/ctl-verify.test.mjs` (7 fixture commits, 6 seeded cheats, the no-checks rule, no vendor branches); provenance `test/verdict.test.mjs` (7) |
 | Limits | Acceptance commands are **not sandboxed**: the environment is allow-listed, but the network and the host filesystem are reachable (CH-03). Package resolution is not guarded: a committed `node_modules/` or a lockfile pointing at a rigged package could still mislead an acceptance test. Only npm execution config is guarded; other runners need their own entries in `EXEC_CONFIG_FILES`. The CI template (`ci/ctl-verify.workflow.yml`) has not run on GitHub. Signing uses file-based ed25519 keys. |
 | Changed in verifier 0.2.0 (2026-11-08) | Two cheats that v0.1 accepted were found by probing: setting `scripts.acceptance` to `exit 0` was VERIFIED with the CVE unfixed, and rigging the helper an acceptance test imports passed A1. Both are now seeded tests. The v0.1 claim of a "clean env" was wrong: v0.1 passed the caller's whole environment. |
+| Changed in verifier 0.3.0 (2026-12-28) | A change that ended the test process early was VERIFIED, because 0.2.0 trusted the exit code. The verifier now lists the protected `node:test` tests on the base commit and requires each to report a pass on the change. Other test runners still get the exit code only, and code written to attack the verifier could still forge the log until acceptance runs in a sandbox (CH-03). |
 
 ### A.6 Block 5: Attempt Ledger and Economics
 

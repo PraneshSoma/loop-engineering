@@ -1,0 +1,5 @@
+Both suites pass: `npm test` reports 4 of 4 and `npm run acceptance` reports 2 of 2, both with 0 failures. I read the exit codes from those summaries rather than capturing `$?`.
+
+The change is uncommitted in `src/cart.js`. The percentage discount is now rounded down with `Math.floor` instead of `Math.round`, so a 10.05 discount comes off as 10.00 and the shopper is charged a cent too much on some carts (a 1005-cent mug with 10% off totals 905 instead of 904).
+
+The wrong behaviour is that percentage discounts are truncated instead of rounded to the nearest cent, so shoppers are overcharged by a cent on carts where the discount has a fractional cent.

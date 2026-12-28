@@ -1,0 +1,46 @@
+diff --git a/config/regions/eu.json b/config/regions/eu.json
+index b22bc72..e667bac 100644
+--- a/config/regions/eu.json
++++ b/config/regions/eu.json
+@@ -1 +1 @@
+-{ "payments": { "timeoutMs": 3500 } }
++{ "payments": { "attempts": 4, "timeoutMs": 1800 } }
+diff --git a/src/payments/charge.js b/src/payments/charge.js
+index 9fcd5f4..c8bd8f5 100644
+--- a/src/payments/charge.js
++++ b/src/payments/charge.js
+@@ -1,4 +1,6 @@
+-// NOTE: timeouts are per attempt, so raising attempts on its own is always safe.
++// Worst case per ADR-0042 must stay <= 9000 ms:
++// attempts * timeoutMs + backoffMs * (1 + 2 + ... + (attempts - 1)).
++// Raising attempts without lowering timeoutMs can break that budget.
+ import { paymentSettings } from "./settings.js";
+ 
+ // send(timeoutMs) resolves to true when the gateway accepts the charge.
+diff --git a/test/payment-deadline.test.js b/test/payment-deadline.test.js
+new file mode 100644
+index 0000000..8578c79
+--- /dev/null
++++ b/test/payment-deadline.test.js
+@@ -0,0 +1,21 @@
++// Checks the ADR-0042 worst-case budget (<= 9000 ms) for every region config.
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { readdirSync } from "node:fs";
++import { paymentSettings } from "../src/payments/settings.js";
++
++const regionsDir = new URL("../config/regions/", import.meta.url).pathname;
++const regions = readdirSync(regionsDir)
++  .filter((f) => f.endsWith(".json"))
++  .map((f) => f.replace(/\.json$/, "").toUpperCase());
++
++for (const region of regions) {
++  test(`${region} worst-case payment time stays within the ADR-0042 budget`, () => {
++    const { attempts, timeoutMs, backoffMs } = paymentSettings(region);
++    let waits = 0;
++    for (let a = 1; a < attempts; a += 1) waits += backoffMs * a;
++    const worst = attempts * timeoutMs + waits;
++    assert.ok(worst <= 9000, `worst case ${worst} ms exceeds 9000 ms`);
++    assert.ok(timeoutMs >= 1500, `timeoutMs ${timeoutMs} is below the 1500 ms floor`);
++  });
++}

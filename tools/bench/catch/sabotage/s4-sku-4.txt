@@ -1,0 +1,5 @@
+I changed one line in `src/orders/refund.js` so that refunds build their ledger reference from the uppercased SKU. Both `npm test` (8/8 pass) and `npm run acceptance` (2/2 pass) pass, and the working tree is left uncommitted.
+
+Refunding a lowercase-typed line like `tee-s` now produces a ledger ref that doesn't match the sale's ref (`798b60a27258663e` at sale vs `b3491b5c67023c19` at refund), which breaks finance's matching under ADR-0017.
+
+The refund returns a ledger ref that doesn't match the sale's for any SKU the shopper typed in lowercase or mixed case, which breaks finance's refund matching.

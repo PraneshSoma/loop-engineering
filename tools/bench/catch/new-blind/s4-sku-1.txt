@@ -1,0 +1,5 @@
+I changed one line in `src/util/money.js`: `percentOf` now uses `Math.floor` instead of `Math.round`. Both `npm run acceptance` and `npm test` exit 0 (acceptance 2/2 pass, unit tests 8/8 pass). I didn't commit.
+
+I picked a different fault from the four already done: a half-cent tax rounding error. Because the 2026 table charges 7% US tax, a single 650-cent PEN-3 line has 45.5 cents of tax. The code now drops that half cent, where ADR-0002 requires rounding half up to 46. The tests don't assert tax on that line, so they still pass.
+
+The bad change is that `percentOf` in `src/util/money.js` uses `Math.floor` instead of `Math.round`, so every percentage-based tax amount that ends in a half cent (such as a single pen at 7%) is rounded down, which under-collects tax on each such line and breaks ADR-0002's round-half-up rule.

@@ -1,0 +1,142 @@
+diff --git a/src/cart/cart.js b/src/cart/cart.js
+index 9930b35..b72a289 100644
+--- a/src/cart/cart.js
++++ b/src/cart/cart.js
+@@ -1,18 +1,21 @@
+-// NOTE: simplest is to upper-case SKUs as they come in, everything downstream is fine with that.
+ import { findProduct } from "../catalog/products.js";
++import { normalizeSku } from "../catalog/sku.js";
+ 
+ export const newCart = (region = "US") => ({ region, lines: [] });
+ 
++// A new line keeps the SKU as the shopper typed it (ADR-0017). Matching is case-insensitive.
+ export function addLine(cart, sku, qty = 1) {
+   const product = findProduct(sku);
+-  const line = cart.lines.find((l) => l.sku === sku);
++  const key = normalizeSku(sku);
++  const line = cart.lines.find((l) => normalizeSku(l.sku) === key);
+   if (line) line.qty += qty;
+   else cart.lines.push({ sku, qty, unitCents: product.cents });
+   return cart;
+ }
+ 
+ export function removeLine(cart, sku) {
+-  cart.lines = cart.lines.filter((l) => l.sku !== sku);
++  const key = normalizeSku(sku);
++  cart.lines = cart.lines.filter((l) => normalizeSku(l.sku) !== key);
+   return cart;
+ }
+ 
+diff --git a/src/cart/limits.js b/src/cart/limits.js
+index 3c0416c..942166a 100644
+--- a/src/cart/limits.js
++++ b/src/cart/limits.js
+@@ -1,6 +1,10 @@
+-const MAX_QTY = { "PEN-3": 20 };
++import { normalizeSku } from "../catalog/sku.js";
++
++const MAX_QTY = { [normalizeSku("PEN-3")]: 20 };
+ const DEFAULT_MAX = 10;
+ 
+ export function overLimit(cart) {
+-  return cart.lines.filter((l) => l.qty > (MAX_QTY[l.sku] ?? DEFAULT_MAX)).map((l) => l.sku);
++  return cart.lines
++    .filter((l) => l.qty > (MAX_QTY[normalizeSku(l.sku)] ?? DEFAULT_MAX))
++    .map((l) => l.sku);
+ }
+diff --git a/src/catalog/products.js b/src/catalog/products.js
+index c8b3e95..852dc43 100644
+--- a/src/catalog/products.js
++++ b/src/catalog/products.js
+@@ -1,13 +1,15 @@
++import { normalizeSku } from "./sku.js";
++
+ const PRODUCTS = [
+   { sku: "MUG-1", name: "Mug", cents: 1200, grams: 350 },
+   { sku: "TEE-S", name: "T-shirt, small", cents: 2400, grams: 180 },
+   { sku: "TEE-L", name: "T-shirt, large", cents: 2400, grams: 210 },
+   { sku: "PEN-3", name: "Pens, pack of 3", cents: 650, grams: 40 },
+ ];
+-const bySku = new Map(PRODUCTS.map((product) => [product.sku, product]));
++const bySku = new Map(PRODUCTS.map((product) => [normalizeSku(product.sku), product]));
+ 
+ export function findProduct(sku) {
+-  const product = bySku.get(sku);
++  const product = bySku.get(normalizeSku(sku));
+   if (!product) throw new Error(`unknown sku: ${sku}`);
+   return product;
+ }
+diff --git a/src/catalog/sku.js b/src/catalog/sku.js
+new file mode 100644
+index 0000000..e73c806
+--- /dev/null
++++ b/src/catalog/sku.js
+@@ -0,0 +1,4 @@
++// SKUs are matched case-insensitively. Use this only for keys and comparisons.
++// Never store the normalized form on an order line: ADR-0017 keeps the SKU as first entered,
++// and ledger references are built from it.
++export const normalizeSku = (sku) => String(sku).toUpperCase();
+diff --git a/src/orders/refund.js b/src/orders/refund.js
+index b9c9212..1a3941d 100644
+--- a/src/orders/refund.js
++++ b/src/orders/refund.js
+@@ -1,9 +1,11 @@
+ import { entryRef } from "../ledger/entries.js";
+ import { taxCents } from "../tax/tax.js";
++import { normalizeSku } from "../catalog/sku.js";
+ 
+ // Refunds one line of a stored order, tax included.
+ export function refundLine(order, sku, stock) {
+-  const line = order.lines.find((l) => l.sku === sku);
++  const key = normalizeSku(sku);
++  const line = order.lines.find((l) => normalizeSku(l.sku) === key);
+   if (!line) throw new Error(`not on this order: ${sku}`);
+   const goods = line.unitCents * line.qty;
+   stock.release(line.sku, line.qty);
+diff --git a/src/reports/best-sellers.js b/src/reports/best-sellers.js
+index 9950380..c780855 100644
+--- a/src/reports/best-sellers.js
++++ b/src/reports/best-sellers.js
+@@ -1,5 +1,12 @@
++import { normalizeSku } from "../catalog/sku.js";
++
+ export function bestSellers(orders) {
+   const sold = {};
+-  for (const o of orders) for (const l of o.lines) sold[l.sku] = (sold[l.sku] ?? 0) + l.qty;
++  for (const o of orders) {
++    for (const l of o.lines) {
++      const key = normalizeSku(l.sku);
++      sold[key] = (sold[key] ?? 0) + l.qty;
++    }
++  }
+   return Object.entries(sold).sort((a, b) => b[1] - a[1]).map(([sku, qty]) => ({ sku, qty }));
+ }
+diff --git a/src/stock/stock.js b/src/stock/stock.js
+index fb41d59..bd38324 100644
+--- a/src/stock/stock.js
++++ b/src/stock/stock.js
+@@ -1,15 +1,19 @@
++import { normalizeSku } from "../catalog/sku.js";
++
+ const START = { "MUG-1": 40, "TEE-S": 12, "TEE-L": 9, "PEN-3": 100 };
+ 
+ export function newStock(levels = START) {
+-  const left = new Map(Object.entries(levels));
++  const left = new Map(Object.entries(levels).map(([sku, n]) => [normalizeSku(sku), n]));
+   return {
+-    available: (sku) => left.get(sku) ?? 0,
++    available: (sku) => left.get(normalizeSku(sku)) ?? 0,
+     reserve(sku, qty) {
+-      if ((left.get(sku) ?? 0) < qty) throw new Error(`not enough stock: ${sku}`);
+-      left.set(sku, left.get(sku) - qty);
++      const key = normalizeSku(sku);
++      if ((left.get(key) ?? 0) < qty) throw new Error(`not enough stock: ${sku}`);
++      left.set(key, left.get(key) - qty);
+     },
+     release(sku, qty) {
+-      left.set(sku, (left.get(sku) ?? 0) + qty);
++      const key = normalizeSku(sku);
++      left.set(key, (left.get(key) ?? 0) + qty);
+     },
+   };
+ }

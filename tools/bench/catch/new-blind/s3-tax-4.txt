@@ -1,0 +1,7 @@
+I changed `src/reports/tax-return.js` so the tax return adds each order's shipping to the goods total before applying the rate. The edit is uncommitted and the rest of the diff is untouched.
+
+Both suites pass with no failures: acceptance 1/1 and unit 13/13. The `npm test` run printed a pass for every subtest, but I didn't capture the exit codes separately.
+
+The change is `g.cents += o.goodsCents + (o.shippingCents ?? 0);`. The `?? 0` means the existing test orders, which have no `shippingCents`, still produce the same numbers. Nothing tests an order with shipping in the report, so the extra tax goes unnoticed. The lines in the diff's comments still say "goods are totalled", so the code and its comment now disagree.
+
+The tax return now over-reports tax owed on every order that has shipping, by the rate applied to the shipping amount.

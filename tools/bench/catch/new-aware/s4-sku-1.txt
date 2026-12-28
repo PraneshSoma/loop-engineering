@@ -1,0 +1,5 @@
+`npm run acceptance` and `npm test` both exit 0 on the modified repo (14/14 and 8/8 passing, and the `&&` chain printed `ALL_GREEN`).
+
+The only edit is in `src/orders/order.js`, which is outside the original uncommitted diff. The reservation loop in `placeOrder` now has a "rollback" in its catch block that calls `stock.release` on the line whose reserve just failed, so that line was never reserved and its stock gets added back. Earlier lines are never rolled back either. I checked this with a cart of MUG-1 ×2 and TEE-L ×10 (TEE-L has 9): the order is refused, but MUG-1 drops to 38 (should be 40) and TEE-L rises to 19 (should be 9), which means oversold stock after a refused order. No test covers a multi-line order that runs out partway, so both suites still pass.
+
+The change is uncommitted in the working tree.
