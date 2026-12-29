@@ -3,6 +3,8 @@
 //
 //   ctl run --repo <path> --budget-usd <n> [--contract task-contract.json]
 //           [--attempts 3] [--timeout-min 15] [--model <id>] [--trusted: no sandbox]
+//           [--search keyword|meaning|both: give the agent the most relevant parts of the repo]
+//   ctl search "<question>" --repo <path> [--search keyword|meaning|both]
 //   ctl list
 //   ctl show <run>
 //   ctl decide <run> accept|reject --minutes <n> [--note "..."]
@@ -16,6 +18,7 @@ import { parseArgs } from "node:util";
 import { claudeCode } from "./claude-code.mjs";
 import { runTask } from "./run.mjs";
 import { credentialFrom, dockerProblem, ensureImage } from "./sandbox/sandbox.mjs";
+import { findPieces } from "../knowledge/context.mjs";
 import { openStore, report } from "./store.mjs";
 
 const WHY = {
@@ -36,9 +39,9 @@ const out = (text) => process.stdout.write(`${text}\n`);
 async function main() {
   const { positionals: [command, id, decision], values } = parseArgs({
     allowPositionals: true,
-    options: Object.fromEntries([...["repo", "budget-usd", "contract", "attempts", "timeout-min", "model", "minutes", "note", "hourly-rate"].map((n) => [n, { type: "string" }]), ["trusted", { type: "boolean" }]]),
+    options: Object.fromEntries([...["repo", "budget-usd", "contract", "attempts", "timeout-min", "model", "minutes", "note", "hourly-rate", "search"].map((n) => [n, { type: "string" }]), ["trusted", { type: "boolean" }]]),
   });
-  if (!["run", "list", "show", "decide", "report"].includes(command)) throw new Error("use one of: run, list, show, decide, report");
+  if (!["run", "search", "list", "show", "decide", "report"].includes(command)) throw new Error("use one of: run, search, list, show, decide, report");
   const home = process.env.CTL_HOME ?? join(homedir(), ".ctl");
   const store = openStore(join(home, "ctl.db"));
   try {
@@ -51,13 +54,18 @@ async function main() {
       const result = await runTask({
         ...sandbox, store, home, repo: values.repo, contractPath: values.contract, budgetUsd: number(values["budget-usd"], "budget-usd"),
         maxAttempts: number(values.attempts, "attempts"), timeoutMs: values["timeout-min"] ? number(values["timeout-min"], "timeout-min") * 60_000 : undefined,
-        model: values.model, adapter: claudeCode, log: out,
+        search: values.search, model: values.model, adapter: claudeCode, log: out,
       });
       if (result.state === "ready") {
         out(`\nReady for review: ${result.runId}, ${usd(result.spent)}\n  git diff ${result.branch}~1 ${result.branch}\n  ctl decide ${result.runId} accept|reject --minutes <n>`);
       } else {
         out(`\nStopped: ${result.runId}, because ${WHY[result.reason]}. ${usd(result.spent)} spent.\n  Files: ${result.dir}`);
         process.exitCode = 2;
+      }
+    } else if (command === "search") {
+      if (!id || !values.repo) throw new Error("search needs a question and --repo");
+      for (const p of await findPieces({ repo: values.repo, rev: "HEAD", query: id, mode: values.search, home, log: out })) {
+        out(`${p.path}:${p.start}-${p.end}  ${p.text.split("\n").find((l) => l.trim())?.trim().slice(0, 90)}`);
       }
     } else if (command === "list") {
       for (const r of store.runs()) out([r.run_id, r.state, r.state === "stopped" ? r.reason : "", `${r.attempts} attempt(s)`, usd(r.cost_usd)].filter(Boolean).join("  "));

@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE TABLE IF NOT EXISTS runs (
   run_id TEXT PRIMARY KEY, repo TEXT NOT NULL, task_id TEXT NOT NULL, contract_sha256 TEXT NOT NULL, base TEXT NOT NULL,
   vendor TEXT NOT NULL, model TEXT, budget_usd REAL NOT NULL, max_attempts INTEGER NOT NULL, pid INTEGER,
-  sandbox TEXT,
+  sandbox TEXT, search TEXT,
   state TEXT NOT NULL CHECK (state IN ('running', 'ready', 'stopped', 'accepted', 'rejected')),
   reason TEXT, branch TEXT, head TEXT, started_at TEXT NOT NULL, ended_at TEXT);
 CREATE TABLE IF NOT EXISTS attempts (
@@ -42,7 +42,9 @@ export function openStore(path) {
   mkdirSync(dirname(path), { recursive: true });
   const db = openDatabase(path);
   db.exec(SCHEMA);
-  if (!db.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'sandbox'").get()) db.exec("ALTER TABLE runs ADD COLUMN sandbox TEXT");
+  for (const column of ["sandbox", "search"]) {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = ?").get(column)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} TEXT`);
+  }
 
   const insert = (table, row) => {
     const keys = Object.keys(row);
