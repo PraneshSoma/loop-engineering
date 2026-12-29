@@ -3,12 +3,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
-
-// node:sqlite ships with Node but still warns that it's experimental. Hide only that warning.
-const emit = process.emitWarning;
-process.emitWarning = (warning, ...rest) => (String(warning).includes("SQLite") ? undefined : emit.call(process, warning, ...rest));
-const { DatabaseSync } = await import("node:sqlite");
-process.emitWarning = emit;
+import { openDatabase } from "./sqlite.mjs";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS tasks (
@@ -45,8 +40,7 @@ const alive = (pid) => {
 
 export function openStore(path) {
   mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  const db = openDatabase(path);
   db.exec(SCHEMA);
   if (!db.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'sandbox'").get()) db.exec("ALTER TABLE runs ADD COLUMN sandbox TEXT");
 

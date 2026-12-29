@@ -1,0 +1,9 @@
+{
+  "name": "ctl-knowledge",
+  "private": true,
+  "type": "module",
+  "description": "Searches a repository by keyword and by meaning. Kept apart because it's the only part of this repo with a dependency.",
+  "dependencies": {
+    "onnxruntime-node": "1.21.0"
+  }
+}
