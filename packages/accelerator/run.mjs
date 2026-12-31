@@ -11,6 +11,8 @@ import { startReceiver } from "../../tools/telemetry/receive.mjs";
 import { validateTaskContract } from "../../tools/lib/task-contract.mjs";
 import { verify } from "../ctl-verify/cli.mjs";
 import { show } from "../ctl-verify/git.mjs";
+import { installDependencies } from "../ctl-verify/dependencies.mjs";
+import { findPieces, render } from "../knowledge/context.mjs";
 import { openSandbox } from "./sandbox/sandbox.mjs";
 
 const git = (cwd, ...args) => {
@@ -20,12 +22,14 @@ const git = (cwd, ...args) => {
 };
 const GRACE_MS = 5000;
 
-function prompt(contract, hasTaskFile, feedback) {
+function prompt(contract, hasTaskFile, sandboxed, context, feedback) {
   return [
     hasTaskFile ? "Do the task described in TASK.md." : contract.goal,
     contract.scope?.paths?.length ? `Change only files matching: ${contract.scope.paths.join(", ")}` : "",
     contract.protected_paths.length ? `Never change files matching: ${contract.protected_paths.join(", ")}` : "",
     ...(contract.acceptance ?? []).filter((a) => a.command).map((a) => `Must pass: ${a.command}`),
+    sandboxed ? "There is no internet access. The project's packages are already in node_modules, which is read-only." : "",
+    context ? `\n${context}` : "",
     feedback ? `\nAn earlier attempt is already in this folder. An independent check rejected it:\n${feedback}\nFix that.` : "",
   ].filter(Boolean).join("\n");
 }
@@ -97,7 +101,7 @@ function supervise({ adapter, launch, usageFile, spentBefore, budgetUsd, timeout
   });
 }
 
-export async function runTask({ store, home, repo, contractPath = "task-contract.json", budgetUsd, maxAttempts = 3, timeoutMs = 15 * 60_000, model, adapter, image, credential, upstream, log = () => {} }) {
+export async function runTask({ store, home, repo, contractPath = "task-contract.json", budgetUsd, maxAttempts = 3, timeoutMs = 15 * 60_000, model, adapter, image, credential, upstream, registry, search, log = () => {} }) {
   if (!(budgetUsd > 0)) throw new Error("a budget above zero is required");
   if (!(Number.isInteger(maxAttempts) && maxAttempts > 0)) throw new Error("attempts must be a whole number above zero");
   const source = git(resolve(repo), "rev-parse", "--show-toplevel");
@@ -109,6 +113,15 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
   const errors = validateTaskContract(contract);
   if (errors.length) throw new Error(`invalid contract: ${errors.join("; ")}`);
   if (!contract.acceptance?.some((a) => a.command)) throw new Error("the contract has no acceptance command, so nothing could be verified");
+
+  const cache = join(home, "packages");
+  const packages = image ? installDependencies({ repo: source, base, rev: base, image, cache, registry, log }) : [];
+
+  // What the task says, looked up in the repository as it is before the change.
+  const pieces = search ? await findPieces({
+    repo: source, rev: base, query: show(source, base, "TASK.md") ?? contract.goal, mode: search, home, exclude: ["TASK.md", contractPath], log,
+  }) : [];
+  const context = render(pieces);
 
   const runId = `${contract.task_id}-${new Date().toISOString().replace(/[-:TZ.]/g, "").slice(2, 17)}`;
   const dir = join(home, "runs", runId);
@@ -125,9 +138,14 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
   snapshot("read-tree", base);
 
   store.startRun({
-    sandbox: image, run_id: runId, repo: source, task_id: contract.task_id, goal: contract.goal, contract: contractText,
+    search, sandbox: image, run_id: runId, repo: source, task_id: contract.task_id, goal: contract.goal, contract: contractText,
     contract_sha256: createHash("sha256").update(contractText).digest("hex"), base, vendor: adapter.name, model, budget_usd: budgetUsd, max_attempts: maxAttempts,
   });
+  if (context) {
+    log(`giving the agent ${pieces.length} pieces from: ${[...new Set(pieces.map((p) => p.path))].join(", ")}`);
+    writeFileSync(join(dir, "context.md"), `${context}\n`);
+    store.evidence(runId, null, "context", join(dir, "context.md"));
+  }
   let usageFile = join(dir, "usage.jsonl");
   let server;
   let sandbox;
@@ -152,7 +170,7 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
   };
   try {
     if (image) {
-      sandbox = await openSandbox({ runId, dir, work, credential, image, upstream, lifetimeMs: maxAttempts * (timeoutMs + 10 * 60_000) });
+      sandbox = openSandbox({ packages, runId, dir, work, credential, image, upstream, lifetimeMs: maxAttempts * (timeoutMs + 10 * 60_000) });
       usageFile = sandbox.usageFile;
     } else server = await startReceiver(usageFile, 0);
     const port = server?.address().port;
@@ -164,7 +182,7 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
       log(`attempt ${n} of ${maxAttempts}, $${(budgetUsd - spent).toFixed(4)} left`);
       const result = await supervise({
         adapter, usageFile, spentBefore: spent, budgetUsd, timeoutMs, onChild: (stop) => { signalAgent = stop; },
-        launch: { cwd: work, prompt: prompt(contract, existsSync(join(work, "TASK.md")), feedback), taskId: contract.task_id, attemptId, budgetUsd: Number((budgetUsd - spent).toFixed(6)), model, port, dir, sandbox },
+        launch: { cwd: work, prompt: prompt(contract, existsSync(join(work, "TASK.md")), Boolean(image), context, feedback), taskId: contract.task_id, attemptId, budgetUsd: Number((budgetUsd - spent).toFixed(6)), model, port, dir, sandbox },
       });
       signalAgent = undefined;
       spent += result.usd ?? 0;
@@ -187,7 +205,7 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
       lastTree = tree;
       const head = git(ledger, "commit-tree", tree, "-p", base, "-m", `${contract.task_id}: ${contract.goal}`);
       git(ledger, "update-ref", `refs/ctl/${attemptId}`, head);
-      const verdict = verify({ repo: ledger, base, head, contractPath, image });
+      const verdict = verify({ repo: ledger, base, head, contractPath, image, cache, registry });
       const failed = verdict.checks.filter((c) => c.status !== "PASS");
       const files = { verdict: `${attemptId}.verdict.json`, diff: `${attemptId}.diff` };
       writeFileSync(join(dir, files.verdict), `${JSON.stringify(verdict, null, 2)}\n`);

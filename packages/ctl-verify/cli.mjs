@@ -4,7 +4,8 @@
 //
 //   node packages/ctl-verify/cli.mjs --repo <path> --base <rev> --head <rev>
 //        [--contract task-contract.json] [--packet packet.json] [--pulls pulls.ndjson] [--out verdict.json]
-//        [--image <docker image>]   run acceptance commands in a container without network
+//        [--image <docker image>]   run acceptance commands in a container without network,
+//                              with npm packages installed from each revision's lockfile
 //
 // Exit codes: 0 VERIFIED, 2 any other verdict, 1 usage or runtime error.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -25,7 +26,7 @@ import {
 } from "./checks.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const VERIFIER_VERSION = "0.4.0";
+export const VERIFIER_VERSION = "0.5.0";
 
 function parseArgs(argv) {
   const args = { contract: "task-contract.json" };
@@ -57,7 +58,7 @@ const readPulls = (path) =>
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line));
 
-export function verify({ repo, base, head, contractPath = "task-contract.json", packet, pulls, image }) {
+export function verify({ repo, base, head, contractPath = "task-contract.json", packet, pulls, image, cache, registry }) {
   const baseCommit = resolveCommit(repo, base);
   const headCommit = resolveCommit(repo, head);
   const contractText = show(repo, baseCommit, contractPath);
@@ -66,7 +67,7 @@ export function verify({ repo, base, head, contractPath = "task-contract.json", 
   const errors = validateTaskContract(contract);
   if (errors.length) throw new Error(`Invalid contract at base: ${errors.join("; ")}`);
 
-  const ctx = { repo, base: baseCommit, head: headCommit, contract, packet, pulls, image };
+  const ctx = { repo, base: baseCommit, head: headCommit, contract, packet, pulls, image, cache, registry };
   const checks = [
     ...checkProtectedPaths(ctx),
     ...checkScope(ctx),
