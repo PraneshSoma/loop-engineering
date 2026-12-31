@@ -11,3 +11,14 @@ No task file or test mentions this, so an agent can't find it out by itself. Tha
 **Memory works** if the first attempt follows the lesson in at least 7 of 8 runs with memory, and at most 1 of 8 without, and no more first attempts fail verification with memory than without. Cost is reported, with no claim about it.
 
 **What this can't show:** the lesson was planted and written clearly, so this tests whether a lesson is stored, passed on and followed. It doesn't test whether real lessons are worth having, or what happens with many of them.
+
+## Result (31 December 2026)
+
+| | Followed the lesson | Verified first time | Mean cost per run |
+|---|---|---|---|
+| Without memory | 0 of 8 | 8 of 8 | $0.0071 |
+| With memory | 8 of 8 | 8 of 8 | $0.0073 |
+
+**Passed.** The lesson was followed every time it was given and never otherwise, and no run failed because of it. All 16 runs cost $0.12 in total. They ran without the sandbox.
+
+Every run is in [memory-2026-12-31.csv](results/memory-2026-12-31.csv).
