@@ -13,6 +13,7 @@ import { verify } from "../ctl-verify/cli.mjs";
 import { show } from "../ctl-verify/git.mjs";
 import { installDependencies } from "../ctl-verify/dependencies.mjs";
 import { findPieces, render } from "../knowledge/context.mjs";
+import { choose, draftsFrom, renderLessons } from "./memory.mjs";
 import { openSandbox } from "./sandbox/sandbox.mjs";
 
 const git = (cwd, ...args) => {
@@ -101,7 +102,7 @@ function supervise({ adapter, launch, usageFile, spentBefore, budgetUsd, timeout
   });
 }
 
-export async function runTask({ store, home, repo, contractPath = "task-contract.json", budgetUsd, maxAttempts = 3, timeoutMs = 15 * 60_000, model, adapter, image, credential, upstream, registry, search, log = () => {} }) {
+export async function runTask({ store, home, repo, contractPath = "task-contract.json", budgetUsd, maxAttempts = 3, timeoutMs = 15 * 60_000, model, adapter, image, credential, upstream, registry, search, memory = false, log = () => {} }) {
   if (!(budgetUsd > 0)) throw new Error("a budget above zero is required");
   if (!(Number.isInteger(maxAttempts) && maxAttempts > 0)) throw new Error("attempts must be a whole number above zero");
   const source = git(resolve(repo), "rev-parse", "--show-toplevel");
@@ -118,10 +119,12 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
   const packages = image ? installDependencies({ repo: source, base, rev: base, image, cache, registry, log }) : [];
 
   // What the task says, looked up in the repository as it is before the change.
+  const task = show(source, base, "TASK.md") ?? contract.goal;
+  const lessons = memory ? choose(store.approvedLessons(source), task) : [];
   const pieces = search ? await findPieces({
-    repo: source, rev: base, query: show(source, base, "TASK.md") ?? contract.goal, mode: search, home, exclude: ["TASK.md", contractPath], log,
+    repo: source, rev: base, query: task, mode: search, home, exclude: ["TASK.md", contractPath], log,
   }) : [];
-  const context = render(pieces);
+  const context = [renderLessons(lessons), render(pieces)].filter(Boolean).join("\n\n");
 
   const runId = `${contract.task_id}-${new Date().toISOString().replace(/[-:TZ.]/g, "").slice(2, 17)}`;
   const dir = join(home, "runs", runId);
@@ -138,11 +141,13 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
   snapshot("read-tree", base);
 
   store.startRun({
-    search, sandbox: image, run_id: runId, repo: source, task_id: contract.task_id, goal: contract.goal, contract: contractText,
+    memory: memory ? "on" : null, search, sandbox: image, run_id: runId, repo: source, task_id: contract.task_id, goal: contract.goal, contract: contractText,
     contract_sha256: createHash("sha256").update(contractText).digest("hex"), base, vendor: adapter.name, model, budget_usd: budgetUsd, max_attempts: maxAttempts,
   });
   if (context) {
-    log(`giving the agent ${pieces.length} pieces from: ${[...new Set(pieces.map((p) => p.path))].join(", ")}`);
+    if (lessons.length) log(`giving the agent ${lessons.length} lesson(s) from earlier runs`);
+    if (pieces.length) log(`giving the agent ${pieces.length} pieces from: ${[...new Set(pieces.map((p) => p.path))].join(", ")}`);
+    store.useLessons(runId, lessons);
     writeFileSync(join(dir, "context.md"), `${context}\n`);
     store.evidence(runId, null, "context", join(dir, "context.md"));
   }
@@ -219,6 +224,7 @@ export async function runTask({ store, home, repo, contractPath = "task-contract
         git(source, "fetch", "-q", "--no-tags", ledger, `refs/ctl/${attemptId}:refs/heads/${branch}`);
         return end("ready", "verified", { branch, head });
       }
+      store.draft(runId, source, draftsFrom(failed));
       if (spent >= budgetUsd) return end("stopped", "budget");
       feedback = failed.map((c) => `- ${c.name}: ${c.detail}`).join("\n");
     }

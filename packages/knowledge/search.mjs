@@ -21,6 +21,20 @@ const digest = (text) => createHash("sha256").update(text).digest("hex");
 const words = (text) => text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/[_-]/g, " ");
 const terms = (query) => [...new Set(`${query} ${words(query)}`.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])];
 
+// Positions of the texts that share words with the query, best first.
+export function rankTexts(texts, query) {
+  const match = terms(query).map((t) => `"${t}"`).join(" OR ");
+  if (!match) return [];
+  const db = openDatabase(":memory:");
+  try {
+    db.exec("CREATE VIRTUAL TABLE texts USING fts5(text, tokenize = 'porter unicode61')");
+    texts.forEach((t, i) => db.prepare("INSERT INTO texts (rowid, text) VALUES (?, ?)").run(i + 1, `${t} ${words(t)}`));
+    return db.prepare("SELECT rowid FROM texts WHERE texts MATCH ? ORDER BY bm25(texts), rowid").all(match).map((r) => r.rowid - 1);
+  } finally {
+    db.close();
+  }
+}
+
 // Vectors are kept by content, so a new commit only costs the pieces that changed.
 export async function embedAll(texts, embed, cachePath) {
   mkdirSync(dirname(cachePath), { recursive: true });

@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE TABLE IF NOT EXISTS runs (
   run_id TEXT PRIMARY KEY, repo TEXT NOT NULL, task_id TEXT NOT NULL, contract_sha256 TEXT NOT NULL, base TEXT NOT NULL,
   vendor TEXT NOT NULL, model TEXT, budget_usd REAL NOT NULL, max_attempts INTEGER NOT NULL, pid INTEGER,
-  sandbox TEXT, search TEXT,
+  sandbox TEXT, search TEXT, memory TEXT,
   state TEXT NOT NULL CHECK (state IN ('running', 'ready', 'stopped', 'accepted', 'rejected')),
   reason TEXT, branch TEXT, head TEXT, started_at TEXT NOT NULL, ended_at TEXT);
 CREATE TABLE IF NOT EXISTS attempts (
@@ -24,6 +24,12 @@ CREATE TABLE IF NOT EXISTS evidence (
 CREATE TABLE IF NOT EXISTS decisions (
   run_id TEXT PRIMARY KEY REFERENCES runs, decision TEXT NOT NULL CHECK (decision IN ('accept', 'reject')),
   review_minutes REAL NOT NULL CHECK (review_minutes >= 0), note TEXT, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lessons (
+  id INTEGER PRIMARY KEY, repo TEXT NOT NULL, run_id TEXT REFERENCES runs, draft TEXT, text TEXT,
+  state TEXT NOT NULL CHECK (state IN ('draft', 'approved', 'retired')), created_at TEXT NOT NULL, decided_at TEXT,
+  CHECK (state != 'approved' OR text IS NOT NULL));
+CREATE TABLE IF NOT EXISTS lesson_uses (
+  run_id TEXT NOT NULL REFERENCES runs, lesson_id INTEGER NOT NULL REFERENCES lessons, text TEXT NOT NULL, PRIMARY KEY (run_id, lesson_id));
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs, at TEXT NOT NULL, event TEXT NOT NULL, detail TEXT);
 `;
@@ -42,7 +48,7 @@ export function openStore(path) {
   mkdirSync(dirname(path), { recursive: true });
   const db = openDatabase(path);
   db.exec(SCHEMA);
-  for (const column of ["sandbox", "search"]) {
+  for (const column of ["sandbox", "search", "memory"]) {
     if (!db.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = ?").get(column)) db.exec(`ALTER TABLE runs ADD COLUMN ${column} TEXT`);
   }
 
@@ -63,9 +69,42 @@ export function openStore(path) {
     event(run_id, "stopped", { reason: "interrupted" });
   }
 
+  const draft = (run_id, repo, texts) => {
+    for (const text of texts) {
+      // The same failure again isn't a new draft, whatever was decided about it before.
+      if (!db.prepare("SELECT 1 FROM lessons WHERE repo = ? AND draft = ?").get(repo, text)) insert("lessons", { repo, run_id, draft: text, state: "draft", created_at: now() });
+    }
+  };
+  const lesson = (id) => {
+    const row = db.prepare("SELECT * FROM lessons WHERE id = ?").get(id);
+    if (!row) throw new Error(`no lesson ${id}`);
+    return row;
+  };
+
   return {
     close: () => db.close(),
     event,
+    draft,
+    addLesson(repo, text) {
+      insert("lessons", { repo, text, state: "approved", created_at: now(), decided_at: now() });
+      return db.prepare("SELECT last_insert_rowid() AS id").get().id;
+    },
+    approveLesson(id, text) {
+      lesson(id);
+      update("lessons", "id", id, { state: "approved", text, decided_at: now() });
+    },
+    retireLesson(id) {
+      lesson(id);
+      update("lessons", "id", id, { state: "retired", decided_at: now() });
+    },
+    approvedLessons: (repo) => db.prepare("SELECT id, text FROM lessons WHERE repo = ? AND state = 'approved' ORDER BY id").all(repo),
+    useLessons(run_id, lessons) {
+      for (const { id, text } of lessons) insert("lesson_uses", { run_id, lesson_id: id, text });
+    },
+    // How runs given each lesson went. "First time" means the first attempt was verified.
+    lessons: () => db.prepare(`SELECT l.*, (SELECT COUNT(*) FROM lesson_uses u WHERE u.lesson_id = l.id) AS used,
+      (SELECT COUNT(*) FROM lesson_uses u JOIN attempts a ON a.run_id = u.run_id AND a.n = 1 AND a.verdict = 'VERIFIED' WHERE u.lesson_id = l.id) AS first_time
+      FROM lessons l ORDER BY id`).all(),
     startRun({ goal, contract, ...run }) {
       db.prepare("INSERT OR IGNORE INTO tasks VALUES (?, ?, ?, ?, ?)").run(run.repo, run.task_id, goal, contract, run.contract_sha256);
       insert("runs", { ...run, pid: process.pid, state: "running", started_at: now() });
@@ -86,12 +125,13 @@ export function openStore(path) {
       event(run_id, state, { reason });
     },
     decide(run_id, { decision, review_minutes, note }) {
-      const run = db.prepare("SELECT state FROM runs WHERE run_id = ?").get(run_id);
+      const run = db.prepare("SELECT state, repo FROM runs WHERE run_id = ?").get(run_id);
       if (!run) throw new Error(`no run called ${run_id}`);
       if (run.state !== "ready") throw new Error(`${run_id} is ${run.state}. Only a run that is ready can be decided.`);
       insert("decisions", { run_id, decision, review_minutes, note, at: now() });
       update("runs", "run_id", run_id, { state: decision === "accept" ? "accepted" : "rejected" });
       event(run_id, "decided", { decision, review_minutes });
+      if (decision === "reject" && note) draft(run_id, run.repo, [`rejected in review: ${note}`]);
     },
     runs: () => db.prepare(`SELECT r.*, (SELECT SUM(cost_usd) FROM attempts a WHERE a.run_id = r.run_id) AS cost_usd,
       (SELECT COUNT(*) FROM attempts a WHERE a.run_id = r.run_id) AS attempts,
@@ -103,6 +143,7 @@ export function openStore(path) {
       attempts: db.prepare("SELECT * FROM attempts WHERE run_id = ? ORDER BY n").all(run_id),
       evidence: db.prepare("SELECT * FROM evidence WHERE run_id = ?").all(run_id),
       decision: db.prepare("SELECT * FROM decisions WHERE run_id = ?").get(run_id),
+      lessons: db.prepare("SELECT lesson_id, text FROM lesson_uses WHERE run_id = ?").all(run_id),
       events: db.prepare("SELECT at, event, detail FROM events WHERE run_id = ? ORDER BY id").all(run_id),
     }),
   };
