@@ -35,7 +35,7 @@ task + contract
 
 ## What it doesn't show yet
 
-- Whether search or memory leads to better changes on real work.
+- Whether search or memory leads to better changes on real work. [Three tasks on a real project](real-project-tasks.md) are ready to run.
 - Cost per accepted change on a real project.
 - Use by a team. It's one person, one machine, one agent (Claude Code), and npm projects in the sandbox.
 - It's an alpha. No security specialist has reviewed the sandbox.
