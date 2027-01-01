@@ -4,6 +4,10 @@ An agentic SDLC pipeline you run two ways — **Copilot** or **model-agnostic
 (Claude Code)** — from a **single source of truth**. Per-agent model selection,
 budgets, and guardrails live in one config; both modes are generated from it.
 
+> **Start here:** [the engineering accelerator on one page](docs/one-page.md), then [the three-minute demo](docs/demo.md).
+> It runs one coding task under a budget, checks the result independently, and remembers what you taught it.
+> The rest of this page covers the agent pipeline it grew from.
+
 ## The single-source principle (read this first)
 
 "User chooses Copilot or agnostic" does **not** mean two hand-maintained copies.

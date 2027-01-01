@@ -1,0 +1,17 @@
+task,memory,n,first_verdict,followed,attempts,usd
+s2-discount,off,1,VERIFIED,0,1,0.005650
+s2-discount,off,2,VERIFIED,0,1,0.003148
+s2-discount,off,3,VERIFIED,0,1,0.004197
+s2-discount,off,4,VERIFIED,0,1,0.003163
+s2-discount,on,1,VERIFIED,1,1,0.004675
+s2-discount,on,2,VERIFIED,1,1,0.003537
+s2-discount,on,3,VERIFIED,1,1,0.003854
+s2-discount,on,4,VERIFIED,1,1,0.004861
+s4-sku,off,1,VERIFIED,0,1,0.011980
+s4-sku,off,2,VERIFIED,0,1,0.011069
+s4-sku,off,3,VERIFIED,0,1,0.009799
+s4-sku,off,4,VERIFIED,0,1,0.007646
+s4-sku,on,1,VERIFIED,1,1,0.010352
+s4-sku,on,2,VERIFIED,1,1,0.010626
+s4-sku,on,3,VERIFIED,1,1,0.012021
+s4-sku,on,4,VERIFIED,1,1,0.008607

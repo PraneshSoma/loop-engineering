@@ -69,6 +69,26 @@ If Docker isn't available the run fails. It never continues without the sandbox.
 
 One SQLite file, `~/.ctl/ctl.db` (or `$CTL_HOME`): tasks with the exact contract, runs, attempts, decisions, state changes, and a SHA-256 for each evidence file. Transcripts, diffs and verdicts are in `~/.ctl/runs/<run>/`. They can contain your source code, so treat them as you would the repository.
 
+## Memory
+
+The record says what happened. Memory is what was learned from it, given to later runs in the same repository.
+
+1. **Draft.** A failed check, or a rejection with a note, leaves a draft that says what went wrong.
+2. **Approve.** You turn a draft into a lesson, in your own words. A reviewer's note can be approved as it is.
+3. **Use.** With `--memory`, a run gives the agent the approved lessons. Up to five are all given. Beyond that, it's the five that best match the task's words.
+
+```bash
+ctl lessons
+ctl lesson approve 3 --text "Every change to a parser needs a test with an empty input."
+ctl lesson retire 3
+ctl run --repo ../app --budget-usd 0.50 --memory --search keyword
+```
+
+- **A person approves every lesson.** An agent that could write its own memory could teach itself to skip a check, so approving needs a terminal.
+- **Each run records the lessons it was given**, word for word. `ctl lessons` shows how many of those runs were verified first time, so you can retire one that isn't helping.
+- **Lessons belong to the folder a repository is in.** Move the repository and they don't follow.
+- In a small live test the agent followed a lesson in 8 of 8 runs with memory and 0 of 8 without: [docs/memory.md](../../docs/memory.md).
+
 ## Choices
 
 | Choice | Why | Cost |
